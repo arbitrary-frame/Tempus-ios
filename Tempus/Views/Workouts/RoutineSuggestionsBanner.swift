@@ -18,27 +18,92 @@ struct RoutineSuggestionsBanner: View {
     let onRemoveFromRoutine: (RoutineSuggestion) -> Void
     let onDismiss: () -> Void
 
+    /// Starts collapsed to a single row so it doesn't dominate the start of a workout
+    @State private var isExpanded = false
+
+    /// e.g. "Calf Raise, Hip Thrust · 1 not done lately"
+    private var summary: String {
+        var parts: [String] = []
+        if !added.isEmpty {
+            parts.append(added.map(\.exerciseName).joined(separator: ", "))
+        }
+        if !skipped.isEmpty {
+            parts.append("\(skipped.count) not done lately")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var title: String {
+        let count = added.count
+        return count == 0
+            ? "\(routineName) suggestions"
+            : "\(count) suggestion\(count == 1 ? "" : "s") from recent \(routineName) sessions"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Label("Recently in \(routineName)", systemImage: "sparkles")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.accent)
-                    .symbolRenderingMode(.hierarchical)
+            header
 
-                Spacer()
-
-                Button {
-                    HapticManager.shared.trigger(.light)
-                    onDismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .symbolRenderingMode(.hierarchical)
-                }
-                .buttonStyle(.borderless)
+            if isExpanded {
+                expandedContent
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
+        }
+        .padding(.vertical, 2)
+    }
 
+    /// Compact summary row. Tap to expand or collapse.
+    private var header: some View {
+        HStack(spacing: 10) {
+            Button {
+                HapticManager.shared.trigger(.light)
+                withAnimation(.spring(response: 0.3)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(.accent)
+                        .symbolRenderingMode(.hierarchical)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if !isExpanded {
+                            Text(summary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+
+                    Image(systemName: "chevron.down")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+
+            Button {
+                HapticManager.shared.trigger(.light)
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+                    .symbolRenderingMode(.hierarchical)
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    private var expandedContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
             if !added.isEmpty {
                 FlowLayout(spacing: 8) {
                     ForEach(added) { suggestion in
@@ -65,7 +130,6 @@ struct RoutineSuggestionsBanner: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 4)
     }
 
     /// Tap adds to this workout; long press offers adding to the routine as well
