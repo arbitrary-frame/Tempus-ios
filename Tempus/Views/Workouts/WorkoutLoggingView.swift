@@ -24,6 +24,10 @@ struct WorkoutLoggingView: View {
     @State private var showingDiscardConfirmation = false
     @State private var saveErrorMessage: String?
     @State private var previousWorkoutData: [UUID: WorkoutExerciseData] = [:]
+    @State private var routineSessions: [WorkoutEntry] = []
+    @State private var addedSuggestions: [RoutineSuggestion] = []
+    @State private var skippedSuggestions: [RoutineSuggestion] = []
+    @State private var showingRoutineSuggestions = true
     @FocusState private var focusedField: Bool
 
     // Track if name was from routine to auto-update it
@@ -80,6 +84,25 @@ struct WorkoutLoggingView: View {
     var body: some View {
         NavigationStack {
             List {
+                // Suggestions based on recent sessions of this routine
+                if let routine = sourceRoutine, showingRoutineSuggestions,
+                   !visibleAddedSuggestions.isEmpty || !skippedSuggestions.isEmpty {
+                    Section {
+                        RoutineSuggestionsBanner(
+                            routineName: routine.name,
+                            added: visibleAddedSuggestions,
+                            skipped: skippedSuggestions,
+                            onAdd: addSuggestion,
+                            onAddToRoutine: addSuggestionToRoutine,
+                            onRemoveFromRoutine: removeFromRoutine,
+                            onDismiss: {
+                                withAnimation { showingRoutineSuggestions = false }
+                            }
+                        )
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
                 // Header Section - Workout Name and Date
                 Section {
                     TextField("Workout Name", text: $workoutName)
@@ -235,6 +258,7 @@ struct WorkoutLoggingView: View {
             .saveErrorAlert(message: $saveErrorMessage)
             .task {
                 previousWorkoutData = loadPreviousWorkoutData()
+                loadRoutineSuggestions()
             }
             .onChange(of: scenePhase) { _, phase in
                 // Keep a draft in case iOS terminates the app while it's in the background
@@ -253,6 +277,88 @@ struct WorkoutLoggingView: View {
             notes: workoutNotes,
             exercises: workoutExercises.map { $0.toData() }
         )
+    }
+
+    // MARK: - Routine Suggestions
+
+    /// Suggestions not already in this workout
+    private var visibleAddedSuggestions: [RoutineSuggestion] {
+        let inWorkout = Set(workoutExercises.map(\.exerciseID))
+        return addedSuggestions.filter { !inWorkout.contains($0.exerciseID) }
+    }
+
+    private func loadRoutineSuggestions() {
+        guard let routine = sourceRoutine, routineSessions.isEmpty else { return }
+        routineSessions = WorkoutSuggestionService.recentSessions(of: routine)
+        addedSuggestions = WorkoutSuggestionService.addedExercises(
+            for: routine,
+            sessions: routineSessions,
+            exercises: allExercises
+        )
+        skippedSuggestions = WorkoutSuggestionService.skippedExercises(for: routine, sessions: routineSessions)
+    }
+
+    /// Adds a suggested exercise where it's usually done, but not before what's already logged
+    private func addSuggestion(_ suggestion: RoutineSuggestion) {
+        guard let exercise = allExercises.first(where: { $0.id == suggestion.exerciseID }) else { return }
+        let index = WorkoutSuggestionService.suggestedInsertionIndex(
+            for: exercise.id,
+            in: workoutExercises,
+            basedOn: routineSessions
+        )
+        HapticManager.shared.trigger(.light)
+        withAnimation(.spring(response: 0.3)) {
+            workoutExercises.insert(
+                WorkoutExerciseEntry(
+                    exerciseID: exercise.id,
+                    exerciseName: exercise.name,
+                    isUnilateral: exercise.tags.contains(ExerciseTag.unilateral)
+                ),
+                at: index
+            )
+        }
+    }
+
+    /// Adds to this workout and permanently to the routine, in its usual position
+    private func addSuggestionToRoutine(_ suggestion: RoutineSuggestion) {
+        guard let routine = sourceRoutine,
+              let exercise = allExercises.first(where: { $0.id == suggestion.exerciseID }) else { return }
+
+        var ordered = routine.orderedExercises
+        let usual = WorkoutSuggestionService.usualIndex(
+            for: exercise.id,
+            in: ordered.map(\.id),
+            basedOn: routineSessions
+        )
+        ordered.insert(exercise, at: min(usual ?? ordered.count, ordered.count))
+        routine.setExercises(ordered)
+
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            return
+        }
+
+        addSuggestion(suggestion)
+        addedSuggestions.removeAll { $0.exerciseID == suggestion.exerciseID }
+        HapticManager.shared.trigger(.success)
+    }
+
+    /// Removes a routine exercise that hasn't been done lately. Also removes it from
+    /// this workout if nothing has been logged for it yet.
+    private func removeFromRoutine(_ suggestion: RoutineSuggestion) {
+        guard let routine = sourceRoutine else { return }
+
+        routine.setExercises(routine.orderedExercises.filter { $0.id != suggestion.exerciseID })
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            return
+        }
+
+        HapticManager.shared.trigger(.success)
+        withAnimation(.spring(response: 0.3)) {
+            skippedSuggestions.removeAll { $0.exerciseID == suggestion.exerciseID }
+            workoutExercises.removeAll { $0.exerciseID == suggestion.exerciseID && !$0.hasLoggedData }
+        }
     }
 
     private func discardAndDismiss() {

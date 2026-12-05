@@ -78,7 +78,7 @@ enum WorkoutSuggestionService {
         var counts: [UUID: Int] = [:]
         var lastSeen: [UUID: Date] = [:]
         for session in sessions {
-            for exerciseID in Set(session.exercisesData.map(\.exerciseID)) where !routineIDs.contains(exerciseID) {
+            for exerciseID in loggedExerciseIDs(in: session) where !routineIDs.contains(exerciseID) {
                 counts[exerciseID, default: 0] += 1
                 lastSeen[exerciseID] = max(lastSeen[exerciseID] ?? .distantPast, session.workoutDate)
             }
@@ -104,12 +104,14 @@ enum WorkoutSuggestionService {
             }
     }
 
-    /// Routine exercises that weren't done in any of its recent sessions
-    /// (only once there are at least `minimumSessionsForSkipped` sessions to go on)
+    /// Routine exercises that weren't logged in any of its recent sessions.
+    /// Only sessions since the routine was last edited count (so a newly added exercise
+    /// isn't flagged straight away), and at least `minimumSessionsForSkipped` are needed.
     static func skippedExercises(for routine: WorkoutRoutine, sessions: [WorkoutEntry]) -> [RoutineSuggestion] {
+        let sessions = sessions.filter { $0.createdAt >= routine.updatedAt }
         guard sessions.count >= minimumSessionsForSkipped else { return [] }
 
-        let doneIDs = Set(sessions.flatMap { $0.exercisesData.map(\.exerciseID) })
+        let doneIDs = sessions.reduce(into: Set<UUID>()) { $0.formUnion(loggedExerciseIDs(in: $1)) }
         return routine.orderedExercises
             .filter { !doneIDs.contains($0.id) }
             .map {
@@ -217,7 +219,7 @@ enum WorkoutSuggestionService {
         let cutoff = Calendar.current.date(byAdding: .day, value: -pickerHistoryDays, to: now) ?? .distantPast
         var frequency: [UUID: Int] = [:]
         for workout in workouts where workout.workoutDate >= cutoff {
-            for exerciseID in Set(workout.exercisesData.map(\.exerciseID)) {
+            for exerciseID in loggedExerciseIDs(in: workout) {
                 if let group = library[exerciseID]?.muscleGroup, groups.contains(group) {
                     frequency[exerciseID, default: 0] += 1
                 }
@@ -231,6 +233,14 @@ enum WorkoutSuggestionService {
     }
 
     // MARK: - Helpers
+
+    /// Exercises in a workout that actually had weight or reps logged.
+    /// Routine exercises are saved even if left empty, so presence alone doesn't mean "done".
+    static func loggedExerciseIDs(in workout: WorkoutEntry) -> Set<UUID> {
+        Set(workout.exercisesData
+            .filter { $0.allWeightReps.contains { $0.weight > 0 || $0.reps > 0 } }
+            .map(\.exerciseID))
+    }
 
     private static func activeLibrary(_ exercises: [Exercise]) -> [UUID: Exercise] {
         Dictionary(
