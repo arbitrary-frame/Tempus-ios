@@ -33,11 +33,7 @@ struct WorkoutLoggingView: View {
 
     /// True once the user has entered anything worth keeping
     private var hasUnsavedChanges: Bool {
-        !workoutNotes.isEmpty || workoutExercises.contains { entry in
-            entry.notes?.isEmpty == false || entry.sets.contains { set in
-                set.weightsAndReps.contains { $0.weight > 0 || $0.reps > 0 }
-            }
-        }
+        !workoutNotes.isEmpty || workoutExercises.contains { $0.hasLoggedData || $0.notes?.isEmpty == false }
     }
 
     private static let dateFormatter: DateFormatter = {
@@ -647,6 +643,10 @@ struct ExercisePickerView: View {
     @Binding var selectedExercises: [WorkoutExerciseEntry]
     @State private var searchText = ""
     @State private var showingExerciseForm = false
+    /// Where exercises added in this session start going (after the last logged exercise)
+    @State private var insertionAnchor: Int?
+    /// Entries added while the picker has been open, in the order they were picked
+    @State private var addedEntryIDs: [UUID] = []
 
     var filteredExercises: [Exercise] {
         let available = allExercises.filter { !$0.isArchived }
@@ -713,12 +713,11 @@ struct ExercisePickerView: View {
             .sheet(isPresented: $showingExerciseForm) {
                 ExerciseFormView(onExerciseCreated: { newExercise in
                     // Auto-select the newly created exercise
-                    let entry = WorkoutExerciseEntry(
+                    insert(WorkoutExerciseEntry(
                         exerciseID: newExercise.id,
                         exerciseName: newExercise.name,
                         isUnilateral: newExercise.tags.contains(ExerciseTag.unilateral)
-                    )
-                    selectedExercises.append(entry)
+                    ))
                     HapticManager.shared.trigger(.success)
                 })
             }
@@ -731,18 +730,31 @@ struct ExercisePickerView: View {
 
     private func addExercise(_ exercise: Exercise) {
         HapticManager.shared.trigger(.selection)
-        if isSelected(exercise) {
-            // Remove if already selected
-            selectedExercises.removeAll { $0.exerciseID == exercise.id }
+        if let index = selectedExercises.firstIndex(where: { $0.exerciseID == exercise.id }) {
+            // Deselect. Removing an existing exercise above the anchor shifts it up by one.
+            let removed = selectedExercises.remove(at: index)
+            if addedEntryIDs.contains(removed.id) {
+                addedEntryIDs.removeAll { $0 == removed.id }
+            } else if let anchor = insertionAnchor, index < anchor {
+                insertionAnchor = anchor - 1
+            }
         } else {
-            // Add new exercise
-            let entry = WorkoutExerciseEntry(
+            insert(WorkoutExerciseEntry(
                 exerciseID: exercise.id,
                 exerciseName: exercise.name,
                 isUnilateral: exercise.tags.contains(ExerciseTag.unilateral)
-            )
-            selectedExercises.append(entry)
+            ))
         }
+    }
+
+    /// Inserts after the last exercise with logged sets (top if none), keeping
+    /// multiple picks from this session in the order they were tapped.
+    private func insert(_ entry: WorkoutExerciseEntry) {
+        let anchor = insertionAnchor ?? WorkoutSuggestionService.nextExerciseIndex(in: selectedExercises)
+        insertionAnchor = anchor
+        let index = min(anchor + addedEntryIDs.count, selectedExercises.count)
+        selectedExercises.insert(entry, at: index)
+        addedEntryIDs.append(entry.id)
     }
 }
 
