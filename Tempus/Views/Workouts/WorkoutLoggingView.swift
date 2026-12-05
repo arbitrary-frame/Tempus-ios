@@ -224,7 +224,7 @@ struct WorkoutLoggingView: View {
                 }
             }
             .sheet(isPresented: $showingExercisePicker) {
-                ExercisePickerView(selectedExercises: $workoutExercises)
+                ExercisePickerView(selectedExercises: $workoutExercises, routine: sourceRoutine)
             }
             .sheet(isPresented: $showingReorderSheet) {
                 WorkoutExerciseReorderView(exercises: $workoutExercises)
@@ -639,8 +639,14 @@ struct SetEntryRow: View {
 // Exercise picker sheet
 struct ExercisePickerView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \Exercise.name) private var allExercises: [Exercise]
     @Binding var selectedExercises: [WorkoutExerciseEntry]
+    /// Routine the workout was started from, used for suggestions
+    var routine: WorkoutRoutine? = nil
+    /// Muscle groups in display order, fixed when the picker opens so the list doesn't jump
+    @State private var sectionOrder: [String] = []
+    @State private var suggestions: [Exercise] = []
     @State private var searchText = ""
     @State private var showingExerciseForm = false
     /// Where exercises added in this session start going (after the last logged exercise)
@@ -661,27 +667,32 @@ struct ExercisePickerView: View {
         Dictionary(grouping: filteredExercises) { $0.muscleGroup }
     }
 
+    /// Muscle groups with the workout's own groups first
+    private var orderedGroups: [String] {
+        groupedExercises.keys.sorted { lhs, rhs in
+            let left = sectionOrder.firstIndex(of: lhs) ?? .max
+            let right = sectionOrder.firstIndex(of: rhs) ?? .max
+            return left != right ? left < right : lhs < rhs
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                ForEach(groupedExercises.keys.sorted(), id: \.self) { muscleGroup in
+                if searchText.isEmpty && !suggestions.isEmpty {
                     Section {
-                        ForEach(groupedExercises[muscleGroup]!) { exercise in
-                            Button {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                    addExercise(exercise)
-                                }
-                            } label: {
-                                HStack {
-                                    Text(exercise.name)
-                                    Spacer()
-                                    if isSelected(exercise) {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(.accent)
-                                            .symbolRenderingMode(.hierarchical)
-                                    }
-                                }
-                            }
+                        ForEach(suggestions) { exercise in
+                            exerciseRow(exercise)
+                        }
+                    } header: {
+                        Label("Suggested", systemImage: "sparkles")
+                    }
+                }
+
+                ForEach(orderedGroups, id: \.self) { muscleGroup in
+                    Section {
+                        ForEach(groupedExercises[muscleGroup] ?? []) { exercise in
+                            exerciseRow(exercise)
                         }
                     } header: {
                         if let group = MuscleGroup(rawValue: muscleGroup) {
@@ -721,7 +732,46 @@ struct ExercisePickerView: View {
                     HapticManager.shared.trigger(.success)
                 })
             }
+            .task {
+                loadSuggestions()
+            }
         }
+    }
+
+    private func exerciseRow(_ exercise: Exercise) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                addExercise(exercise)
+            }
+        } label: {
+            HStack {
+                Text(exercise.name)
+                Spacer()
+                if isSelected(exercise) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.accent)
+                        .symbolRenderingMode(.hierarchical)
+                }
+            }
+        }
+    }
+
+    /// Works out section order and suggestions once, from the workout as it was when opened
+    private func loadSuggestions() {
+        guard sectionOrder.isEmpty else { return }
+        let active = allExercises.filter { !$0.isArchived }
+        sectionOrder = WorkoutSuggestionService.muscleGroupOrder(
+            for: selectedExercises,
+            allGroups: Array(Set(active.map(\.muscleGroup))),
+            exercises: allExercises
+        )
+        let workouts = (try? modelContext.fetch(FetchDescriptor<WorkoutEntry>())) ?? []
+        suggestions = WorkoutSuggestionService.pickerSuggestions(
+            for: selectedExercises,
+            routine: routine,
+            exercises: allExercises,
+            workouts: workouts
+        )
     }
 
     private func isSelected(_ exercise: Exercise) -> Bool {

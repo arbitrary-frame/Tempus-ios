@@ -220,7 +220,7 @@ struct WorkoutEditView: View {
                 }
             }
             .sheet(isPresented: $showingExercisePicker) {
-                ExercisePickerView(selectedExercises: $workoutExercises)
+                ExercisePickerView(selectedExercises: $workoutExercises, routine: workout.routine)
             }
             .sheet(isPresented: $showingSaveAsRoutine) {
                 SaveWorkoutAsTemplateView(workoutExercises: workoutExercises, defaultName: workoutName)
