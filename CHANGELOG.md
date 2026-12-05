@@ -4,6 +4,43 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [App Review Fixes] - 2026-12-05
+
+**Added:**
+- **Unfinished Workout Recovery**
+  - An in-progress workout is saved as a draft when the app goes to the background
+  - If the app is closed mid-session, the Workouts tab offers to resume or discard it
+- **Discard Confirmation** when cancelling a workout with sets entered, or a workout edit with unsaved changes
+- **Save Error Alerts** wherever data is saved, deleted, archived or imported
+  - Failed saves keep the screen open and roll back, instead of silently closing
+- **Theme Options:** System / Light / Dark (replaces the Dark Mode toggle; your existing choice is kept)
+- **Privacy Manifests** for the app and widget (required for App Store submission)
+
+**Changed:**
+- **Unilateral Tag:** changing the tag no longer rewrites logged weights
+  - Weight is always logged per side; volume counts it twice
+  - For exercises already used, choose *Update Past Workouts* (re-flag so volume counts both sides) or *Future Workouts Only*
+- **Renaming an Exercise** now updates its name in past workouts
+- **Device Support:** iPhone only, portrait only
+- **Settings:** version now shows the real app version and build number
+
+**Fixed:**
+- Renaming an exercise split its PRs and analytics into two entries (analytics now matched by exercise ID)
+- Saving a workout could fail silently and lose the workout
+- Importing a file with an invalid ID crashed the app
+- A failed import could leave the app with no data (now validated first and rolled back on failure)
+- Routine exercise order lost through export/import, preset routines and "Save as Routine"
+- Editing a workout didn't save immediately or refresh widgets
+- Widgets not refreshing after changing the weekly goal
+- Widgets showing last week's stats for a while after the week rolled over
+- App crashed on launch if the database couldn't be opened (now shows an error screen)
+- Possible crash when deleting a set
+- Logging screen re-scanned all workout history on every keystroke
+
+**Removed:**
+- Unused template widget code (timer control, live activity)
+- Duplicate streak calculations and unused analytics code
+
 ### [Exercise Lift History] - 2026-10-17
 
 **Added:**
