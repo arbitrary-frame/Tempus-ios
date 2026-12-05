@@ -34,7 +34,27 @@ final class WorkoutRoutine {
         self.routineDescription = routineDescription
         self.emoji = emoji
         self.exercises = exercises
+        self.exerciseIDs = exercises.map(\.id)
         self.createdAt = Date()
         self.updatedAt = Date()
+    }
+
+    /// Exercise IDs in the user's chosen order
+    var orderedExerciseIDs: [UUID] {
+        exerciseIDs.isEmpty ? exercises.map(\.id) : exerciseIDs
+    }
+
+    /// Exercises in the user's chosen order
+    var orderedExercises: [Exercise] {
+        guard !exerciseIDs.isEmpty else { return exercises }
+        let byID = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return exerciseIDs.compactMap { byID[$0] }
+    }
+
+    /// Sets the routine's exercises, keeping the relationship and stored order in sync
+    func setExercises(_ newExercises: [Exercise]) {
+        exercises = newExercises
+        exerciseIDs = newExercises.map(\.id)
+        updatedAt = Date()
     }
 }

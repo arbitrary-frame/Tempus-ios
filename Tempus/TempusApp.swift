@@ -14,88 +14,38 @@ enum PostOnboardingAction {
     case createWorkout
 }
 
-class AppDelegate: NSObject, UIApplicationDelegate {
-    static var orientationLock = UIInterfaceOrientationMask.all
-
-    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        return AppDelegate.orientationLock
-    }
-}
-
 @main
 struct TempusApp: App {
-    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @StateObject private var themeManager = ThemeManager()
+    @State private var themeManager = ThemeManager()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
     @State private var selectedTab: Int = 0
     @State private var postOnboardingAction: PostOnboardingAction = .none
 
-    var sharedModelContainer: ModelContainer = {
-        // CRITICAL: Migrate database from old location to App Group FIRST
-        DatabaseMigration.migrateToAppGroupIfNeeded()
-
-        let schema = Schema([
-            Exercise.self,
-            WorkoutRoutine.self,
-            WorkoutEntry.self
-        ])
-
-        // Conditional database path AND App Group based on build configuration
-        #if DEVELOPMENT
-        let databaseName = "dev-database.store"
-        let appGroupIdentifier = "group.tempus.dev"
-        print("🧪 [DEVELOPMENT] Using dev database: \(databaseName)")
-        print("🧪 [DEVELOPMENT] Using dev App Group: \(appGroupIdentifier)")
-        #else
-        let databaseName = "production-database.store"
-        let appGroupIdentifier = "group.tempus.prod"
-        print("✅ [PRODUCTION] Using production database: \(databaseName)")
-        print("✅ [PRODUCTION] Using production App Group: \(appGroupIdentifier)")
-        #endif
-
-        // CRITICAL: Use App Group container so widgets can access the same database
-        guard let appGroupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) else {
-            fatalError("App Group container '\(appGroupIdentifier)' not found. Check entitlements configuration.")
-        }
-
-        // Ensure App Group directory exists
-        try? FileManager.default.createDirectory(at: appGroupURL, withIntermediateDirectories: true)
-
-        let databaseURL = appGroupURL.appendingPathComponent(databaseName)
-
-        let modelConfiguration = ModelConfiguration(
-            url: databaseURL
-        )
-
-        do {
-            let container = try ModelContainer(for: schema, configurations: [modelConfiguration])
-            print("📦 Database location: \(databaseURL.path)")
-
-            // Migrate existing routines to use exerciseIDs for order preservation
-            Task { @MainActor in
-                await migrateRoutineExercises(container: container)
-            }
-
-            return container
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    /// Shared container, or the error that prevented it from opening
+    private let containerResult: Result<ModelContainer, Error> = TempusApp.makeModelContainer()
 
     var body: some Scene {
         WindowGroup {
-            if hasCompletedOnboarding {
-                ContentView(selectedTab: $selectedTab, postOnboardingAction: $postOnboardingAction)
-                    .environmentObject(themeManager)
-                    .onOpenURL { url in
-                        handleDeepLink(url)
+            switch containerResult {
+            case .success(let container):
+                Group {
+                    if hasCompletedOnboarding {
+                        ContentView(selectedTab: $selectedTab, postOnboardingAction: $postOnboardingAction)
+                            .onOpenURL { url in
+                                handleDeepLink(url)
+                            }
+                    } else {
+                        OnboardingView(postOnboardingAction: $postOnboardingAction)
                     }
-            } else {
-                OnboardingView(postOnboardingAction: $postOnboardingAction)
-                    .environmentObject(themeManager)
+                }
+                .environment(themeManager)
+                .preferredColorScheme(themeManager.colorScheme)
+                .modelContainer(container)
+
+            case .failure(let error):
+                DatabaseErrorView(error: error)
             }
         }
-        .modelContainer(sharedModelContainer)
     }
 
     private func handleDeepLink(_ url: URL) {
@@ -107,30 +57,63 @@ struct TempusApp: App {
         }
     }
 
-    /// One-time migration: Populate exerciseIDs from exercises relationship for existing routines
-    /// This preserves exercise order going forward without breaking existing data
-    @MainActor
-    private static func migrateRoutineExercises(container: ModelContainer) async {
-        let context = ModelContext(container)
+    /// Opens the shared App Group database. Never crashes: failures are surfaced to the user
+    /// so the existing store file is left untouched.
+    private static func makeModelContainer() -> Result<ModelContainer, Error> {
+        DatabaseMigration.migrateToAppGroupIfNeeded()
+
+        guard let databaseURL = AppGroup.databaseURL else {
+            return .failure(DatabaseError.appGroupUnavailable(AppGroup.identifier))
+        }
+
+        let schema = Schema([Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
 
         do {
-            let routines = try context.fetch(FetchDescriptor<WorkoutRoutine>())
-
-            var migratedCount = 0
-            for routine in routines {
-                // Only migrate if exerciseIDs is empty but exercises exist
-                if routine.exerciseIDs.isEmpty && !routine.exercises.isEmpty {
-                    routine.exerciseIDs = routine.exercises.map { $0.id }
-                    migratedCount += 1
-                }
-            }
-
-            if migratedCount > 0 {
-                try context.save()
-                print("✅ Migrated \(migratedCount) routine(s) to use exerciseIDs for order preservation")
-            }
+            let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(url: databaseURL)])
+            migrateRoutineExerciseOrder(container: container)
+            return .success(container)
         } catch {
-            print("⚠️ Routine migration error: \(error)")
+            return .failure(error)
+        }
+    }
+
+    /// Populates `exerciseIDs` for routines created before order was stored explicitly
+    private static func migrateRoutineExerciseOrder(container: ModelContainer) {
+        let context = ModelContext(container)
+        guard let routines = try? context.fetch(FetchDescriptor<WorkoutRoutine>()) else { return }
+
+        var changed = false
+        for routine in routines where routine.exerciseIDs.isEmpty && !routine.exercises.isEmpty {
+            routine.exerciseIDs = routine.exercises.map(\.id)
+            changed = true
+        }
+
+        if changed {
+            try? context.save()
+        }
+    }
+}
+
+enum DatabaseError: LocalizedError {
+    case appGroupUnavailable(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .appGroupUnavailable(let identifier):
+            "The shared App Group container '\(identifier)' could not be found. Check the app's entitlements."
+        }
+    }
+}
+
+/// Shown instead of crashing if the database cannot be opened
+struct DatabaseErrorView: View {
+    let error: Error
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Unable to Open Your Data", systemImage: "externaldrive.badge.exclamationmark")
+        } description: {
+            Text("Tempus couldn't open its database. Your data has not been changed. Please try restarting the app.\n\n\(error.localizedDescription)")
         }
     }
 }

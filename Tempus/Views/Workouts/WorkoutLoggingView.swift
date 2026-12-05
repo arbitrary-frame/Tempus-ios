@@ -7,13 +7,12 @@
 
 import SwiftUI
 import SwiftData
-import WidgetKit
 
 struct WorkoutLoggingView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var allExercises: [Exercise]
-    @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var allWorkouts: [WorkoutEntry]
 
     @State private var workoutName: String
     @State private var workoutDate: Date
@@ -22,6 +21,9 @@ struct WorkoutLoggingView: View {
     @State private var showingReorderSheet = false
     @State private var workoutNotes: String = ""
     @State private var selectedExerciseForHistory: Exercise?
+    @State private var showingDiscardConfirmation = false
+    @State private var saveErrorMessage: String?
+    @State private var previousWorkoutData: [UUID: WorkoutExerciseData] = [:]
     @FocusState private var focusedField: Bool
 
     // Track if name was from routine to auto-update it
@@ -29,18 +31,13 @@ struct WorkoutLoggingView: View {
     private let isFromRoutine: Bool
     private let sourceRoutine: WorkoutRoutine?
 
-    // Cached previous workout data lookup - prevents N+1 query pattern
-    private var previousWorkoutDataCache: [UUID: WorkoutExerciseData] {
-        var cache: [UUID: WorkoutExerciseData] = [:]
-        for workout in allWorkouts {
-            for exerciseData in workout.exercisesData {
-                // Only keep the most recent (first occurrence due to reverse sort)
-                if cache[exerciseData.exerciseID] == nil {
-                    cache[exerciseData.exerciseID] = exerciseData
-                }
+    /// True once the user has entered anything worth keeping
+    private var hasUnsavedChanges: Bool {
+        !workoutNotes.isEmpty || workoutExercises.contains { entry in
+            entry.notes?.isEmpty == false || entry.sets.contains { set in
+                set.weightsAndReps.contains { $0.weight > 0 || $0.reps > 0 }
             }
         }
-        return cache
     }
 
     private static let dateFormatter: DateFormatter = {
@@ -50,32 +47,29 @@ struct WorkoutLoggingView: View {
         return formatter
     }()
 
-    init(date: Date = Date(), routine: WorkoutRoutine? = nil, allExercises: [Exercise] = []) {
+    init(date: Date = Date(), routine: WorkoutRoutine? = nil, draft: WorkoutDraft? = nil) {
         self.sourceRoutine = routine
 
-        if let routine = routine {
+        if let draft {
+            // Resuming an unfinished workout
+            self.routineName = routine?.name
+            self.isFromRoutine = routine != nil
+            _workoutName = State(initialValue: draft.name)
+            _workoutDate = State(initialValue: draft.date)
+            _workoutNotes = State(initialValue: draft.notes)
+            _workoutExercises = State(initialValue: draft.exercises.map { WorkoutExerciseEntry(from: $0) })
+        } else if let routine = routine {
             self.routineName = routine.name
             self.isFromRoutine = true
             _workoutName = State(initialValue: "\(routine.name) - \(Self.dateFormatter.string(from: date))")
             _workoutDate = State(initialValue: date)
 
-            // Pre-populate exercises from routine using exerciseIDs for correct order
-            let orderedExercises: [Exercise]
-            if !routine.exerciseIDs.isEmpty {
-                // Use exerciseIDs for order (preserves user's order)
-                orderedExercises = routine.exerciseIDs.compactMap { id in
-                    allExercises.first { $0.id == id }
-                }
-            } else {
-                // Fallback to exercises relationship (backward compatibility)
-                orderedExercises = routine.exercises
-            }
-
-            let entries = orderedExercises.map { exercise in
+            // Pre-populate exercises from routine in the user's chosen order
+            let entries = routine.orderedExercises.map { exercise in
                 return WorkoutExerciseEntry(
                     exerciseID: exercise.id,
                     exerciseName: exercise.name,
-                    isUnilateral: exercise.tags.contains("unilateral")
+                    isUnilateral: exercise.tags.contains(ExerciseTag.unilateral)
                 )
             }
             _workoutExercises = State(initialValue: entries)
@@ -112,7 +106,7 @@ struct WorkoutLoggingView: View {
                         Section {
                             ExerciseEntryView(
                                 exerciseEntry: $exerciseEntry,
-                                previousData: previousWorkoutDataCache[exerciseEntry.exerciseID],
+                                previousData: previousWorkoutData[exerciseEntry.exerciseID],
                                 focusedField: $focusedField
                             )
                         } header: {
@@ -193,7 +187,19 @@ struct WorkoutLoggingView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        dismiss()
+                        if hasUnsavedChanges {
+                            showingDiscardConfirmation = true
+                        } else {
+                            discardAndDismiss()
+                        }
+                    }
+                    .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
+                        Button("Discard Workout", role: .destructive) {
+                            discardAndDismiss()
+                        }
+                        Button("Keep Logging", role: .cancel) {}
+                    } message: {
+                        Text("The sets you've entered will be lost.")
                     }
                 }
 
@@ -230,7 +236,45 @@ struct WorkoutLoggingView: View {
             .sheet(item: $selectedExerciseForHistory) { exercise in
                 ExerciseHistoryView(exercise: exercise)
             }
+            .saveErrorAlert(message: $saveErrorMessage)
+            .task {
+                previousWorkoutData = loadPreviousWorkoutData()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // Keep a draft in case iOS terminates the app while it's in the background
+                if phase != .active && !workoutExercises.isEmpty {
+                    WorkoutDraft.save(currentDraft)
+                }
+            }
         }
+    }
+
+    private var currentDraft: WorkoutDraft {
+        WorkoutDraft(
+            name: workoutName,
+            date: workoutDate,
+            routineID: sourceRoutine?.id,
+            notes: workoutNotes,
+            exercises: workoutExercises.map { $0.toData() }
+        )
+    }
+
+    private func discardAndDismiss() {
+        WorkoutDraft.clear()
+        dismiss()
+    }
+
+    /// Most recent logged data for each exercise, fetched once when the screen opens
+    private func loadPreviousWorkoutData() -> [UUID: WorkoutExerciseData] {
+        let descriptor = FetchDescriptor<WorkoutEntry>(sortBy: [SortDescriptor(\.workoutDate, order: .reverse)])
+        let workouts = (try? modelContext.fetch(descriptor)) ?? []
+        var result: [UUID: WorkoutExerciseData] = [:]
+        for workout in workouts {
+            for exerciseData in workout.exercisesData where result[exerciseData.exerciseID] == nil {
+                result[exerciseData.exerciseID] = exerciseData
+            }
+        }
+        return result
     }
 
     private func removeExercise(_ exercise: WorkoutExerciseEntry) {
@@ -250,45 +294,31 @@ struct WorkoutLoggingView: View {
     }
 
     private func saveWorkout() {
-        // Convert WorkoutExerciseEntry to WorkoutExerciseData
-        let exercisesData = workoutExercises.map { entry in
-            WorkoutExerciseData(
-                exerciseID: entry.exerciseID,
-                exerciseName: entry.exerciseName,
-                isUnilateral: entry.isUnilateral,
-                sets: entry.sets,
-                notes: entry.notes
-            )
-        }
-
         let workout = WorkoutEntry(
             name: workoutName,
             date: workoutDate,
             routine: sourceRoutine,
-            exercisesData: exercisesData,
+            exercisesData: workoutExercises.map { $0.toData() },
             notes: workoutNotes.isEmpty ? nil : workoutNotes
         )
 
         modelContext.insert(workout)
 
-        // Save to disk immediately so widgets can access the data
+        // Save immediately so widgets can read the data. On failure keep the
+        // screen open so nothing the user entered is lost.
         do {
             try modelContext.save()
-            print("✅ Workout saved to SwiftData")
         } catch {
-            print("❌ Failed to save workout: \(error)")
+            modelContext.rollback()
+            WorkoutDraft.save(currentDraft)
+            saveErrorMessage = error.localizedDescription
+            HapticManager.shared.trigger(.error)
+            return
         }
 
+        WorkoutDraft.clear()
         HapticManager.shared.trigger(.success)
-
-        // Refresh all widgets immediately and specifically
-        print("🔄 Requesting widget refresh for all kinds...")
-        WidgetCenter.shared.reloadAllTimelines()
-        WidgetCenter.shared.reloadTimelines(ofKind: "GoalProgressWidget")
-        WidgetCenter.shared.reloadTimelines(ofKind: "ExercisesWidget")
-        WidgetCenter.shared.reloadTimelines(ofKind: "WeightWidget")
-        WidgetCenter.shared.reloadTimelines(ofKind: "CombinedStatsWidget")
-
+        WidgetRefresher.reloadAll()
         dismiss()
     }
 }
@@ -328,6 +358,42 @@ struct WorkoutExerciseEntry: Identifiable {
         self.isUnilateral = data.isUnilateral
         self.sets = data.sets
         self.notes = data.notes
+    }
+
+    /// Convert to the persisted representation
+    func toData() -> WorkoutExerciseData {
+        WorkoutExerciseData(
+            exerciseID: exerciseID,
+            exerciseName: exerciseName,
+            isUnilateral: isUnilateral,
+            sets: sets,
+            notes: notes
+        )
+    }
+}
+
+/// An in-progress workout, kept so it can be resumed if the app is closed mid-session
+struct WorkoutDraft: Codable {
+    var name: String
+    var date: Date
+    var routineID: UUID?
+    var notes: String
+    var exercises: [WorkoutExerciseData]
+
+    private static let key = "workoutDraft"
+
+    static func load() -> WorkoutDraft? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(WorkoutDraft.self, from: data)
+    }
+
+    static func save(_ draft: WorkoutDraft) {
+        guard let data = try? JSONEncoder().encode(draft) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
     }
 }
 
@@ -372,14 +438,14 @@ struct ExerciseEntryView: View {
             }
 
             // Sets
-            ForEach(exerciseEntry.sets.indices, id: \.self) { index in
+            ForEach($exerciseEntry.sets) { $set in
                 HStack {
-                    SetEntryRow(set: $exerciseEntry.sets[index], focusedField: $focusedField)
+                    SetEntryRow(set: $set, focusedField: $focusedField)
 
                     // Delete set button (only show if more than 1 set)
                     if exerciseEntry.sets.count > 1 {
                         Button(role: .destructive) {
-                            deleteSet(exerciseEntry.sets[index])
+                            deleteSet(set)
                         } label: {
                             Image(systemName: "minus.circle.fill")
                                 .foregroundStyle(.red)
@@ -478,7 +544,7 @@ struct SetEntryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Main set and drop sets
-            ForEach(set.weightsAndReps.indices, id: \.self) { index in
+            ForEach(Array($set.weightsAndReps.enumerated()), id: \.element.id) { index, $weightRep in
                 HStack(spacing: 8) {
                     // Set label - only show for first entry, indent for drops
                     if index == 0 {
@@ -500,9 +566,9 @@ struct SetEntryRow: View {
 
                     // Weight field
                     TextField("kg", text: Binding(
-                        get: { set.weightsAndReps[index].weight == 0 ? "" : "\(set.weightsAndReps[index].weight)" },
+                        get: { weightRep.weight == 0 ? "" : "\(weightRep.weight)" },
                         set: { newValue in
-                            set.weightsAndReps[index].weight = Double(newValue) ?? 0
+                            weightRep.weight = Double(newValue.replacingOccurrences(of: ",", with: ".")) ?? 0
                         }
                     ))
                     .keyboardType(.decimalPad)
@@ -516,9 +582,9 @@ struct SetEntryRow: View {
 
                     // Reps field
                     TextField("reps", text: Binding(
-                        get: { set.weightsAndReps[index].reps == 0 ? "" : "\(set.weightsAndReps[index].reps)" },
+                        get: { weightRep.reps == 0 ? "" : "\(weightRep.reps)" },
                         set: { newValue in
-                            set.weightsAndReps[index].reps = Int(newValue) ?? 0
+                            weightRep.reps = Int(newValue) ?? 0
                         }
                     ))
                     .keyboardType(.numberPad)
@@ -530,7 +596,7 @@ struct SetEntryRow: View {
                     if set.weightsAndReps.count > 1 && index > 0 {
                         Button {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                removeWeightRep(set.weightsAndReps[index])
+                                removeWeightRep(weightRep)
                             }
                         } label: {
                             Image(systemName: "minus.circle.fill")
@@ -650,7 +716,7 @@ struct ExercisePickerView: View {
                     let entry = WorkoutExerciseEntry(
                         exerciseID: newExercise.id,
                         exerciseName: newExercise.name,
-                        isUnilateral: newExercise.tags.contains("unilateral")
+                        isUnilateral: newExercise.tags.contains(ExerciseTag.unilateral)
                     )
                     selectedExercises.append(entry)
                     HapticManager.shared.trigger(.success)
@@ -673,7 +739,7 @@ struct ExercisePickerView: View {
             let entry = WorkoutExerciseEntry(
                 exerciseID: exercise.id,
                 exerciseName: exercise.name,
-                isUnilateral: exercise.tags.contains("unilateral")
+                isUnilateral: exercise.tags.contains(ExerciseTag.unilateral)
             )
             selectedExercises.append(entry)
         }

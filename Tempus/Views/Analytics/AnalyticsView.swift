@@ -12,92 +12,16 @@ struct AnalyticsView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var workouts: [WorkoutEntry]
     @Query private var exercises: [Exercise]
-    @AppGroupStorage("weeklyWorkoutGoal") private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
 
-    // Calculate total weeks where goal was met
+    // Total weeks where the goal was met
     private var totalGoalsMet: Int {
-        guard weeklyWorkoutGoal > 0 else { return 0 }
-
-        let calendar = Calendar.current
-        var weeksMetGoal = 0
-
-        // Group workouts by week
-        var workoutsByWeek: [Date: Int] = [:]
-
-        for workout in workouts {
-            guard let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: workout.workoutDate)) else {
-                continue
-            }
-            workoutsByWeek[weekStart, default: 0] += 1
-        }
-
-        // Count weeks that met goal
-        for (_, count) in workoutsByWeek {
-            if count >= weeklyWorkoutGoal {
-                weeksMetGoal += 1
-            }
-        }
-
-        return weeksMetGoal
+        AnalyticsService.totalGoalsMet(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
     }
 
-    // Calculate current streak of consecutive weeks meeting goal
+    // Consecutive weeks meeting the goal
     private var currentStreak: Int {
-        guard weeklyWorkoutGoal > 0 else { return 0 }
-
-        let calendar = Calendar.current
-        let now = Date()
-        var streak = 0
-        var currentWeekDate = now
-        var isCurrentWeek = true
-
-        // Group workouts by week
-        var workoutsByWeek: [Date: Int] = [:]
-        for workout in workouts {
-            guard let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: workout.workoutDate)) else {
-                continue
-            }
-            workoutsByWeek[weekStart, default: 0] += 1
-        }
-
-        // Get current week start for comparison
-        guard let currentWeekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)) else {
-            return 0
-        }
-
-        // Count backwards from current week
-        while true {
-            guard let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: currentWeekDate)) else {
-                break
-            }
-
-            let workoutsThisWeek = workoutsByWeek[weekStart] ?? 0
-
-            if workoutsThisWeek >= weeklyWorkoutGoal {
-                streak += 1
-                // Move to previous week
-                guard let previousWeek = calendar.date(byAdding: .weekOfYear, value: -1, to: currentWeekDate) else {
-                    break
-                }
-                currentWeekDate = previousWeek
-                isCurrentWeek = false
-            } else {
-                // If this is the current week and it's not complete, don't break the streak yet
-                if isCurrentWeek && weekStart == currentWeekStart {
-                    // Current week in progress - move to previous week
-                    guard let previousWeek = calendar.date(byAdding: .weekOfYear, value: -1, to: currentWeekDate) else {
-                        break
-                    }
-                    currentWeekDate = previousWeek
-                    isCurrentWeek = false
-                } else {
-                    // Past week didn't meet goal - streak broken
-                    break
-                }
-            }
-        }
-
-        return streak
+        AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
     }
 
     var body: some View {

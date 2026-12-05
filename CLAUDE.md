@@ -67,15 +67,15 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Models/Exercise.swift` - Exercise definitions with muscle groups, tags, isUnilateral flag
 - `Tempus/Models/WorkoutEntry.swift` - Logged workouts with embedded exercise data
 - `Tempus/Models/WorkoutRoutine.swift` - Reusable workout templates with emoji icons
-- `Tempus/Models/OnboardingState.swift` - User preferences (weekly goal, name, theme)
 - `Tempus/Models/Supporting/WorkoutExerciseData.swift` - Exercise performance within workouts (sets, reps, weights)
 
 ### Important Utilities
 - `Tempus/Utilities/HapticManager.swift` - Cached haptic feedback (generators pre-warmed)
-- `Tempus/Utilities/ThemeManager.swift` - Light/dark mode handling
-- `Tempus/Utilities/AppGroupUserDefaults.swift` - Shared UserDefaults for widgets (App Group: `group.com.tempus.shared`)
-- `Tempus/Utilities/ExerciseTagConstants.swift` - Predefined exercise tags
-- `Tempus/Utilities/AnalyticsHelper.swift` - Analytics calculations (volume, PRs, streaks)
+- `Tempus/Utilities/ThemeManager.swift` - System/Light/Dark theme (`@Observable`, injected via `.environment`)
+- `Tempus/Utilities/AppGroupUserDefaults.swift` - **Shared with widget target.** `AppGroup` identifiers/database URL, `UserDefaults.shared`, `Calendar.startOfWeek`
+- `Tempus/Utilities/SaveErrorAlert.swift` - `.saveErrorAlert(message:)`, `ModelContext.saveOrRollback()`, `WidgetRefresher`
+- `Tempus/Utilities/ExerciseTagConstants.swift` - Predefined exercise tags (`ExerciseTag.unilateral`)
+- `Tempus/Services/AnalyticsService.swift` - Analytics calculations (PRs, 1RM, streaks, goals) - always keyed by exercise **ID**, never name
 
 ### Core Views
 - `Tempus/Views/Workouts/WorkoutsListView.swift` - Main landing page with weekly stats
@@ -93,7 +93,8 @@ gh pr create --title "Title" --body "Description"
 
 ## Code Style Guidelines
 
-### Swift 6 Concurrency
+### Concurrency
+- Project uses Swift 5 language mode with default `MainActor` isolation and approachable concurrency
 - Use `@MainActor` for UI-updating code
 - Use `Task.detached` for background work (e.g., JSON export)
 - SwiftData queries should use proper predicates
@@ -102,7 +103,7 @@ gh pr create --title "Title" --body "Description"
 - Use `@Observable` macro for ViewModels (not `ObservableObject`)
 - Use `.regularMaterial` and `.ultraThinMaterial` for Liquid Glass design
 - Prefer `NavigationStack` over deprecated `NavigationView`
-- Use `@AppStorage` or custom `@AppGroupStorage` for UserDefaults
+- Use `@AppStorage` for UserDefaults; for widget-visible settings use `@AppStorage(key, store: .shared)`
 
 ### Design Patterns
 - **Liquid Glass:** Use material backgrounds (`.regularMaterial`, `.ultraThinMaterial`)
@@ -215,27 +216,35 @@ git checkout -b feature/descriptive-name
 ### iOS 26 Specifics
 - **Minimum deployment:** iOS 26.0+
 - **Simulator devices:** iPhone 17, iPhone 17 Pro, iPhone 16e, iPhone 16, iPhone Air (NO iPhone 15 - doesn't exist in iOS 26)
+- **Devices:** iPhone only, portrait only (iPad and landscape deliberately disabled)
 - **Design language:** Liquid Glass (translucent materials, depth effects)
 - **SF Symbols:** Version 7 (6,900+ icons with Draw animations)
 
 ### Data Sharing
-- **App Group:** `group.com.tempus.shared` (enables widget data access)
-- **SwiftData:** Shared container for app + widgets
-- **UserDefaults:** Use `AppGroupStorage` property wrapper for widget-accessible settings
+- **App Groups:** `group.tempus.dev` (Tempus Dev scheme) and `group.tempus.prod` (Tempus scheme) - use `AppGroup.identifier`, never hard-code
+- **SwiftData:** Shared store in the App Group container (`AppGroup.databaseURL`) for app + widgets
+- **UserDefaults:** `UserDefaults.shared` / `@AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared)` for widget-accessible settings
+- **Files compiled into the widget target:** `Exercise.swift`, `WorkoutEntry.swift`, `WorkoutRoutine.swift`, `WorkoutExerciseData.swift`, `AppGroupUserDefaults.swift` - shared logic (e.g. volume) belongs in these
+- **Privacy manifests:** `Tempus/PrivacyInfo.xcprivacy` and `TempusWidget/PrivacyInfo.xcprivacy` - update if adding required-reason APIs
 
 ### Unilateral Exercise Logic (IMPORTANT)
 - Exercises tagged with "unilateral" (e.g., dumbbell exercises, single-leg)
-- When calculating volume, weight is doubled: `totalWeight = weight * 2 * reps * sets`
-- Rationale: User logs weight per hand/leg, but lifts with both sides
+- User logs weight per hand/leg (e.g. 20kg dumbbells = log 20kg); volume doubles it: `WorkoutExerciseData.volume`
+- **Logged weights are never modified** - toggling the tag only changes the `isUnilateral` flag (optionally on past workouts)
 - `isUnilateral` field stored in `WorkoutExerciseData` (snapshot at logging time)
 - Update `isUnilateral` from current Exercise tags when editing workouts
 
+### Saving Data (IMPORTANT)
+- Never use `try? modelContext.save()` in user-facing flows - use `modelContext.saveOrRollback()` and show `.saveErrorAlert`
+- Don't dismiss a screen after a failed save
+- To delete the object a sheet is showing: set a flag, `dismiss()`, delete in `.onDisappear` (no `asyncAfter` delays)
+- Routine exercise order lives in `exerciseIDs`; use `routine.orderedExercises` / `routine.setExercises(_:)`
+- In-progress workouts are saved as a `WorkoutDraft` when the app backgrounds and offered for resume on the Workouts tab
+
 ### Widget Refresh Pattern
 ```swift
-import WidgetKit
-
-// After saving workout:
-WidgetCenter.shared.reloadAllTimelines()
+// After saving/deleting workouts or changing the weekly goal:
+WidgetRefresher.reloadAll()
 ```
 
 ### HapticManager (Performance Critical)
@@ -266,7 +275,10 @@ let predicate = #Predicate<WorkoutEntry> { workout in
 ### Weekly Goal Access
 ```swift
 // In Views:
-@AppGroupStorage("weeklyWorkoutGoal") private var weeklyGoal = 3
+@AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyGoal = 3
+
+// Elsewhere (e.g. widget):
+UserDefaults.shared.weeklyWorkoutGoal
 ```
 
 ### Deep Linking
@@ -306,10 +318,10 @@ let predicate = #Predicate<WorkoutEntry> { workout in
 
 ## Known Gotchas
 
-1. **iPhone 15/16 NOT available** - iOS 26 has iPhone 16e, 17, Air instead
+1. **iPhone 15 NOT available** - use iPhone 17 simulator
 2. **CHANGELOG timing** - Only update after user approves PR, not before
 3. **Master branch protection** - Cannot push directly, must use PRs
-4. **Widget data lag** - Widgets update at midnight + after workout save (not real-time)
+4. **Widget data lag** - Widgets refresh after midnight + whenever the app saves/deletes workouts or changes the goal (`WidgetRefresher.reloadAll()`)
 5. **Exercise deletion** - Exercises used in workouts are archived (not deleted)
 6. **Unilateral weight doubling** - Apply 2x multiplier for volume calculations
 7. **UK date format** - Always use `Locale(identifier: "en_GB")` for dates

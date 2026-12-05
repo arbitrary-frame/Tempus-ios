@@ -10,7 +10,7 @@ import Foundation
 // Codable struct for embedded exercise data in WorkoutEntry
 // This preserves historical data even if the Exercise is modified or deleted
 struct WorkoutExerciseData: Codable, Identifiable {
-    let id: UUID
+    private(set) var id: UUID
     let exerciseID: UUID
     let exerciseName: String
     let isUnilateral: Bool // Preserved for accurate volume calculations (single limb exercises)
@@ -39,6 +39,31 @@ struct WorkoutExerciseData: Codable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, exerciseID, exerciseName, isUnilateral, sets, notes
+    }
+
+    /// Copy with an updated name and/or unilateral flag, keeping the same ID and sets
+    func updating(exerciseName: String? = nil, isUnilateral: Bool? = nil) -> WorkoutExerciseData {
+        var copy = WorkoutExerciseData(
+            exerciseID: exerciseID,
+            exerciseName: exerciseName ?? self.exerciseName,
+            isUnilateral: isUnilateral ?? self.isUnilateral,
+            sets: sets,
+            notes: notes
+        )
+        copy.id = id
+        return copy
+    }
+
+    /// All weight/rep entries across every set (including drop sets)
+    var allWeightReps: [WeightRep] {
+        sets.flatMap(\.weightsAndReps)
+    }
+
+    /// Total volume (weight × reps) for this exercise.
+    /// Unilateral exercises log the weight for one side, so volume is doubled.
+    var volume: Double {
+        let multiplier = isUnilateral ? 2.0 : 1.0
+        return allWeightReps.reduce(0) { $0 + $1.weight * Double($1.reps) } * multiplier
     }
 }
 

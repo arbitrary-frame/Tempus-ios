@@ -13,6 +13,7 @@ struct PresetRoutinesBrowserView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Exercise.name) private var allExercises: [Exercise]
+    @State private var saveErrorMessage: String?
     @State private var selectedRoutines: Set<UUID> = []
 
     private var selectedCount: Int {
@@ -36,6 +37,7 @@ struct PresetRoutinesBrowserView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Preset Routines")
+            .saveErrorAlert(message: $saveErrorMessage)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -88,13 +90,13 @@ struct PresetRoutinesBrowserView: View {
             importRoutine(preset)
         }
 
-        do {
-            try modelContext.save()
-            HapticManager.shared.trigger(.success)
-            dismiss()
-        } catch {
-            print("❌ Failed to import preset routines: \(error)")
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
         }
+        HapticManager.shared.trigger(.success)
+        dismiss()
     }
 
     /// Import a single routine, creating exercises only if they don't exist

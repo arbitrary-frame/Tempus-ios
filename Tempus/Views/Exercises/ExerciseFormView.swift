@@ -26,15 +26,12 @@ struct ExerciseFormView: View {
     @State private var showingDeleteConfirmation = false
     @State private var showingArchiveConfirmation = false
     @State private var showingCannotDeleteAlert = false
+    @State private var deleteOnDisappear = false
+    @State private var saveErrorMessage: String?
 
     enum UnilateralChange {
         case addingUnilateral
         case removingUnilateral
-
-        var affectedWorkoutsCount: Int {
-            // Will be set when showing dialog
-            0
-        }
     }
 
     let isEditing: Bool
@@ -150,7 +147,7 @@ struct ExerciseFormView: View {
                                 }
 
                                 // Helpful tip for unilateral exercises
-                                if availableSuggestions.contains("unilateral") {
+                                if availableSuggestions.contains(ExerciseTag.unilateral) {
                                     Text("💡 **Unilateral:** Single-limb exercises (dumbbell curls, single-leg presses) for accurate volume tracking")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
@@ -233,17 +230,21 @@ struct ExerciseFormView: View {
                     }
                     pendingUnilateralChange = nil
                 }
-                Button("Update All Workouts", role: .destructive) {
-                    saveExerciseWithMigration()
+                Button("Update Past Workouts") {
+                    applyChanges(updatePastUnilateral: true)
+                }
+                Button("Future Workouts Only") {
+                    applyChanges(updatePastUnilateral: false)
                 }
             } message: {
                 if let change = pendingUnilateralChange, let exercise = exerciseToEdit {
                     let count = affectedWorkoutsCount(for: exercise.id)
+                    let workoutsText = "\(count) past workout\(count == 1 ? "" : "s")"
                     switch change {
                     case .addingUnilateral:
-                        Text("You've added the 'unilateral' tag to this exercise. This exercise appears in \(count) workout\(count == 1 ? "" : "s"). All logged weights will be automatically halved (e.g., 60kg → 30kg) to maintain accurate volume tracking.\n\nAlternatively, cancel and create a new exercise instead.")
+                        Text("This exercise appears in \(workoutsText). Update them to count the logged weight on both sides (volume doubles)? Logged weights stay exactly as entered.")
                     case .removingUnilateral:
-                        Text("You've removed the 'unilateral' tag from this exercise. This exercise appears in \(count) workout\(count == 1 ? "" : "s"). All logged weights will be automatically doubled (e.g., 30kg → 60kg) to maintain accurate volume tracking.\n\nAlternatively, cancel and create a new exercise instead.")
+                        Text("This exercise appears in \(workoutsText). Update them to count the logged weight once (volume halves)? Logged weights stay exactly as entered.")
                     }
                 }
             }
@@ -271,6 +272,8 @@ struct ExerciseFormView: View {
             } message: {
                 Text("This exercise will be hidden from the library but remain in your workout history.")
             }
+            .saveErrorAlert(message: $saveErrorMessage)
+            .onDisappear(perform: deleteExerciseIfRequested)
         }
     }
 
@@ -313,30 +316,52 @@ struct ExerciseFormView: View {
             return
         }
 
-        // Check if unilateral status changed for an existing exercise with workouts
+        // Ask how to treat past workouts if the unilateral tag changed
         if isEditing, let exercise = exerciseToEdit {
-            let oldIsUnilateral = exercise.tags.contains("unilateral")
-            let newIsUnilateral = tags.contains("unilateral")
-            let affectedCount = affectedWorkoutsCount(for: exercise.id)
+            let oldIsUnilateral = exercise.tags.contains(ExerciseTag.unilateral)
+            let newIsUnilateral = tags.contains(ExerciseTag.unilateral)
 
-            if oldIsUnilateral != newIsUnilateral && affectedCount > 0 {
-                // Show confirmation dialog
+            if oldIsUnilateral != newIsUnilateral && affectedWorkoutsCount(for: exercise.id) > 0 {
                 pendingUnilateralChange = newIsUnilateral ? .addingUnilateral : .removingUnilateral
                 showingUnilateralMigrationConfirm = true
                 return
             }
+        }
 
-            // No unilateral change or no workouts affected - save directly
+        applyChanges(updatePastUnilateral: false)
+    }
+
+    /// Saves the exercise. Renames are always reflected in past workouts; the unilateral
+    /// flag on past workouts is only updated when requested. Logged weights are never changed:
+    /// for unilateral exercises the weight is per side and volume is doubled at calculation time.
+    private func applyChanges(updatePastUnilateral: Bool) {
+        let trimmedName = name.trimmingCharacters(in: .whitespaces)
+
+        if let exercise = exerciseToEdit {
+            let isUnilateral = tags.contains(ExerciseTag.unilateral)
+            let renamed = exercise.name != trimmedName
+
+            if renamed || updatePastUnilateral {
+                for workout in allWorkouts where workout.exercisesData.contains(where: { $0.exerciseID == exercise.id }) {
+                    workout.exercisesData = workout.exercisesData.map { data in
+                        guard data.exerciseID == exercise.id else { return data }
+                        return data.updating(
+                            exerciseName: trimmedName,
+                            isUnilateral: updatePastUnilateral ? isUnilateral : nil
+                        )
+                    }
+                }
+            }
+
             exercise.name = trimmedName
             exercise.exerciseDescription = exerciseDescription.isEmpty ? nil : exerciseDescription
-            if let muscleGroup = muscleGroup {
+            if let muscleGroup {
                 exercise.muscleGroup = muscleGroup.rawValue
             }
             exercise.tags = tags
             exercise.updatedAt = Date()
         } else {
-            // Create new exercise
-            guard let muscleGroup = muscleGroup else { return }
+            guard let muscleGroup else { return }
             let newExercise = Exercise(
                 name: trimmedName,
                 muscleGroup: muscleGroup.rawValue,
@@ -344,102 +369,28 @@ struct ExerciseFormView: View {
                 exerciseDescription: exerciseDescription.isEmpty ? nil : exerciseDescription
             )
             modelContext.insert(newExercise)
-
-            // Notify callback that exercise was created
             onExerciseCreated?(newExercise)
         }
 
-        HapticManager.shared.trigger(.success)
-        dismiss()
-    }
+        pendingUnilateralChange = nil
 
-    private func saveExerciseWithMigration() {
-        guard let exercise = exerciseToEdit, let change = pendingUnilateralChange else {
-            dismiss()
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            saveErrorMessage = error.localizedDescription
+            HapticManager.shared.trigger(.error)
             return
         }
 
-        let trimmedName = name.trimmingCharacters(in: .whitespaces)
-        let newIsUnilateral = tags.contains("unilateral")
-
-        // Update all affected workouts
-        for workout in allWorkouts {
-            var needsUpdate = false
-            var updatedExercisesData = workout.exercisesData
-
-            for (index, exerciseData) in updatedExercisesData.enumerated() where exerciseData.exerciseID == exercise.id {
-                needsUpdate = true
-
-                // Update isUnilateral flag
-                var updatedSets = exerciseData.sets
-
-                // Adjust weights in all sets
-                for (setIndex, set) in updatedSets.enumerated() {
-                    var updatedWeightsAndReps = set.weightsAndReps
-
-                    for (weightRepIndex, weightRep) in updatedWeightsAndReps.enumerated() {
-                        var updatedWeightRep = weightRep
-
-                        switch change {
-                        case .addingUnilateral:
-                            // Halve the weight (was non-unilateral, now unilateral)
-                            updatedWeightRep.weight = weightRep.weight / 2.0
-                        case .removingUnilateral:
-                            // Double the weight (was unilateral, now non-unilateral)
-                            updatedWeightRep.weight = weightRep.weight * 2.0
-                        }
-
-                        updatedWeightsAndReps[weightRepIndex] = updatedWeightRep
-                    }
-
-                    updatedSets[setIndex] = WorkoutSet(
-                        setNumber: set.setNumber,
-                        weightsAndReps: updatedWeightsAndReps
-                    )
-                }
-
-                // Create new WorkoutExerciseData with updated values
-                updatedExercisesData[index] = WorkoutExerciseData(
-                    exerciseID: exerciseData.exerciseID,
-                    exerciseName: exerciseData.exerciseName,
-                    isUnilateral: newIsUnilateral,
-                    sets: updatedSets,
-                    notes: exerciseData.notes
-                )
-            }
-
-            if needsUpdate {
-                workout.exercisesData = updatedExercisesData
-            }
-        }
-
-        // Update the exercise itself
-        exercise.name = trimmedName
-        exercise.exerciseDescription = exerciseDescription.isEmpty ? nil : exerciseDescription
-        if let muscleGroup = muscleGroup {
-            exercise.muscleGroup = muscleGroup.rawValue
-        }
-        exercise.tags = tags
-        exercise.updatedAt = Date()
-
-        // Save context
-        do {
-            try modelContext.save()
-            HapticManager.shared.trigger(.success)
-        } catch {
-            print("ERROR: Failed to save migration: \(error)")
-            HapticManager.shared.trigger(.error)
-        }
-
-        pendingUnilateralChange = nil
+        WidgetRefresher.reloadAll()
+        HapticManager.shared.trigger(.success)
         dismiss()
     }
 
     private func isExerciseUsed() -> Bool {
         guard let exercise = exerciseToEdit else { return false }
-        return allWorkouts.contains { workout in
-            workout.exercisesData.contains { $0.exerciseID == exercise.id }
-        }
+        return affectedWorkoutsCount(for: exercise.id) > 0
     }
 
     private func requestDelete() {
@@ -451,24 +402,30 @@ struct ExerciseFormView: View {
     }
 
     private func confirmDelete() {
-        guard let exercise = exerciseToEdit else { return }
         HapticManager.shared.trigger(.warning)
-
-        // Dismiss first to avoid crash
+        // Deleted in onDisappear, once the sheet is no longer displaying the exercise
+        deleteOnDisappear = true
         dismiss()
+    }
 
-        // Delay deletion slightly to allow sheet to dismiss
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            modelContext.delete(exercise)
-            try? modelContext.save()
-        }
+    private func deleteExerciseIfRequested() {
+        guard deleteOnDisappear, let exercise = exerciseToEdit else { return }
+        modelContext.delete(exercise)
+        modelContext.saveOrRollback()
     }
 
     private func confirmArchive() {
         guard let exercise = exerciseToEdit else { return }
         exercise.isArchived = true
         exercise.updatedAt = Date()
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            saveErrorMessage = error.localizedDescription
+            HapticManager.shared.trigger(.error)
+            return
+        }
         HapticManager.shared.trigger(.success)
         dismiss()
     }

@@ -11,6 +11,7 @@ import SwiftData
 struct PresetExercisesBrowserView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @State private var saveErrorMessage: String?
     @State private var selectedExercises: Set<UUID> = []
 
     private var selectedCount: Int {
@@ -44,6 +45,7 @@ struct PresetExercisesBrowserView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Preset Exercises")
+            .saveErrorAlert(message: $saveErrorMessage)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -102,13 +104,13 @@ struct PresetExercisesBrowserView: View {
             modelContext.insert(exercise)
         }
 
-        do {
-            try modelContext.save()
-            HapticManager.shared.trigger(.success)
-            dismiss()
-        } catch {
-            print("❌ Failed to import preset exercises: \(error)")
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
         }
+        HapticManager.shared.trigger(.success)
+        dismiss()
     }
 }
 

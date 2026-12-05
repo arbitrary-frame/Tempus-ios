@@ -8,8 +8,9 @@
 import SwiftUI
 
 struct OnboardingView: View {
-    @EnvironmentObject var themeManager: ThemeManager
-    @StateObject private var onboardingState = OnboardingState()
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
+    @AppStorage("userName") private var storedUserName: String = ""
+    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var storedWeeklyGoal: Int = 3
     @Binding var postOnboardingAction: PostOnboardingAction
     @State private var currentPage = 0
     @State private var userName = ""
@@ -107,7 +108,6 @@ struct OnboardingView: View {
                 .transition(.opacity)
             }
         }
-        .preferredColorScheme(themeManager.colorScheme)
         .gesture(
             DragGesture(minimumDistance: 5)
                 .onChanged { value in
@@ -164,26 +164,13 @@ struct OnboardingView: View {
                 }
 
         )
-        .onAppear {
-            // Lock to portrait orientation during onboarding
-            AppDelegate.orientationLock = .portrait
-
-            // Force current orientation to portrait if not already
-            if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
-            }
-        }
-        .onDisappear {
-            // Restore all orientations when leaving onboarding
-            AppDelegate.orientationLock = .all
-        }
     }
 
     private func completeOnboarding() {
         HapticManager.shared.trigger(.success)
-        onboardingState.userName = userName.trimmingCharacters(in: .whitespaces)
-        onboardingState.weeklyWorkoutGoal = weeklyGoal
-        onboardingState.completeOnboarding()
+        storedUserName = userName.trimmingCharacters(in: .whitespaces)
+        storedWeeklyGoal = weeklyGoal
+        hasCompletedOnboarding = true
     }
 }
 
@@ -763,5 +750,4 @@ struct FinalScreen: View {
 
 #Preview {
     OnboardingView(postOnboardingAction: .constant(.none))
-        .environmentObject(ThemeManager())
 }

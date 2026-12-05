@@ -9,37 +9,39 @@ import SwiftUI
 
 struct ExerciseDetailView: View {
     @Environment(\.dismiss) private var dismiss
-    let exerciseName: String
+    let exerciseID: UUID
     let workouts: [WorkoutEntry]
     let exercises: [Exercise]
     @State private var showingInfo = false
 
+    private var exerciseName: String {
+        AnalyticsService.displayName(for: exerciseID, exercises: exercises, workouts: workouts)
+    }
+
     private var exerciseWorkouts: [WorkoutEntry] {
-        workouts.filter { workout in
-            workout.exercisesData.contains { $0.exerciseName == exerciseName }
-        }
+        workouts.filter { AnalyticsService.exerciseData(for: exerciseID, in: $0) != nil }
     }
 
     private var muscleGroup: String {
-        exercises.first { $0.name == exerciseName }?.muscleGroup ?? "Unknown"
+        exercises.first { $0.id == exerciseID }?.muscleGroup ?? MuscleGroup.other.rawValue
     }
 
     private var personalRecords: [PersonalRecord] {
-        AnalyticsService.detectPersonalRecords(for: exerciseName, in: workouts)
+        AnalyticsService.detectPersonalRecords(for: exerciseID, in: workouts)
             .sorted { $0.date > $1.date }
     }
 
     private var averageWeight: Double? {
-        AnalyticsService.averageWeight(for: exerciseName, in: workouts)
+        AnalyticsService.averageWeight(for: exerciseID, in: workouts)
     }
 
     private var averageReps: Double? {
-        AnalyticsService.averageReps(for: exerciseName, in: workouts)
+        AnalyticsService.averageReps(for: exerciseID, in: workouts)
     }
 
     private var totalSets: Int {
         exerciseWorkouts.reduce(0) { total, workout in
-            total + (workout.exercisesData.first { $0.exerciseName == exerciseName }?.sets.count ?? 0)
+            total + (AnalyticsService.exerciseData(for: exerciseID, in: workout)?.sets.count ?? 0)
         }
     }
 
@@ -303,5 +305,5 @@ struct PRTimelineRow: View {
 }
 
 #Preview {
-    ExerciseDetailView(exerciseName: "Bench Press", workouts: [], exercises: [])
+    ExerciseDetailView(exerciseID: UUID(), workouts: [], exercises: [])
 }

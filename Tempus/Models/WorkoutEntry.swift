@@ -32,7 +32,10 @@ final class WorkoutEntry {
         self.exercisesData = exercisesData
         self.notes = notes
         self.createdAt = Date()
+    }
 
-        // DEBUG: Workout entry created
+    /// Total volume for this workout in kg (unilateral exercises doubled)
+    var totalVolume: Double {
+        exercisesData.reduce(0) { $0 + $1.volume }
     }
 }

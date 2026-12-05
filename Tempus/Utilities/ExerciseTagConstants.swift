@@ -8,6 +8,9 @@
 import Foundation
 
 enum ExerciseTag {
+    /// Weight is logged per side (e.g. one dumbbell); volume counts it twice
+    static let unilateral = "unilateral"
+
     /// Default suggested tags shown in the exercise form for quick selection
     static let defaultSuggestedTags = [
         "dumbbells",

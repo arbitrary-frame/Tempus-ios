@@ -7,167 +7,53 @@
 
 import Foundation
 
-/// Centralized service for all analytics calculations
-/// Provides a single source of truth for metrics used throughout the app
-actor AnalyticsService {
+/// Centralised analytics calculations.
+///
+/// Exercises are always matched by `exerciseID` (never by name) so that renaming
+/// an exercise keeps its full history together.
+enum AnalyticsService {
 
-    // MARK: - Volume Calculations
+    // MARK: - Lookups
 
-    /// Calculate total volume for a workout (sum of weight × reps for all sets)
-    /// - Parameter workout: The workout entry to calculate volume for
-    /// - Returns: Total volume in kg (weight × reps, doubled for unilateral exercises)
-    static func calculateWorkoutVolume(_ workout: WorkoutEntry) -> Double {
-        var total = 0.0
-        for exercise in workout.exercisesData {
-            let multiplier = exercise.isUnilateral ? 2.0 : 1.0
-            for set in exercise.sets {
-                for weightRep in set.weightsAndReps {
-                    total += weightRep.weight * Double(weightRep.reps) * multiplier
-                }
-            }
-        }
-        return total
+    /// The logged data for a given exercise within a workout, if present
+    static func exerciseData(for exerciseID: UUID, in workout: WorkoutEntry) -> WorkoutExerciseData? {
+        workout.exercisesData.first { $0.exerciseID == exerciseID }
     }
 
-    /// Calculate volume for a specific exercise across multiple workouts
-    /// - Parameters:
-    ///   - exerciseName: Name of the exercise to track
-    ///   - workouts: Array of workouts to search
-    /// - Returns: Array of tuples with date and volume for that exercise (doubled for unilateral)
-    static func calculateExerciseVolume(
-        exerciseName: String,
-        in workouts: [WorkoutEntry]
-    ) -> [(date: Date, volume: Double)] {
-        var results: [(date: Date, volume: Double)] = []
-
-        for workout in workouts {
-            // Find this exercise in the workout
-            guard let exercise = workout.exercisesData.first(where: { $0.exerciseName == exerciseName }) else {
-                continue
-            }
-
-            // Calculate volume for this exercise in this workout
-            let multiplier = exercise.isUnilateral ? 2.0 : 1.0
-            var exerciseVolume = 0.0
-            for set in exercise.sets {
-                for weightRep in set.weightsAndReps {
-                    exerciseVolume += weightRep.weight * Double(weightRep.reps) * multiplier
-                }
-            }
-
-            results.append((date: workout.workoutDate, volume: exerciseVolume))
+    /// Current display name for an exercise: library name if it still exists,
+    /// otherwise the most recent name recorded in a workout.
+    static func displayName(for exerciseID: UUID, exercises: [Exercise], workouts: [WorkoutEntry]) -> String {
+        if let exercise = exercises.first(where: { $0.id == exerciseID }) {
+            return exercise.name
         }
-
-        return results.sorted { $0.date < $1.date }
-    }
-
-    /// Calculate volume trend over time for all workouts
-    /// - Parameter workouts: Array of workouts
-    /// - Returns: Array of tuples with date and total volume
-    static func volumeTrend(for workouts: [WorkoutEntry]) -> [(date: Date, volume: Double)] {
-        return workouts
-            .map { (date: $0.workoutDate, volume: calculateWorkoutVolume($0)) }
-            .sorted { $0.date < $1.date }
-    }
-
-    // MARK: - Max Weight Tracking
-
-    /// Find the maximum weight lifted for a specific exercise across all workouts
-    /// - Parameters:
-    ///   - exerciseName: Name of the exercise
-    ///   - workouts: Array of workouts to search
-    /// - Returns: Maximum weight in kg, or nil if exercise not found
-    static func findMaxWeight(for exerciseName: String, in workouts: [WorkoutEntry]) -> Double? {
-        var maxWeight: Double?
-
-        for workout in workouts {
-            guard let exercise = workout.exercisesData.first(where: { $0.exerciseName == exerciseName }) else {
-                continue
-            }
-
-            for set in exercise.sets {
-                for weightRep in set.weightsAndReps {
-                    if let current = maxWeight {
-                        maxWeight = max(current, weightRep.weight)
-                    } else {
-                        maxWeight = weightRep.weight
-                    }
-                }
-            }
-        }
-
-        return maxWeight
-    }
-
-    /// Get max weight progression over time for an exercise
-    /// - Parameters:
-    ///   - exerciseName: Name of the exercise
-    ///   - workouts: Array of workouts
-    /// - Returns: Array of tuples with date and max weight for that workout
-    static func maxWeightProgression(
-        for exerciseName: String,
-        in workouts: [WorkoutEntry]
-    ) -> [(date: Date, maxWeight: Double)] {
-        var results: [(date: Date, maxWeight: Double)] = []
-
-        for workout in workouts {
-            guard let exercise = workout.exercisesData.first(where: { $0.exerciseName == exerciseName }) else {
-                continue
-            }
-
-            // Find max weight in this workout for this exercise
-            var workoutMax = 0.0
-            for set in exercise.sets {
-                for weightRep in set.weightsAndReps {
-                    workoutMax = max(workoutMax, weightRep.weight)
-                }
-            }
-
-            if workoutMax > 0 {
-                results.append((date: workout.workoutDate, maxWeight: workoutMax))
-            }
-        }
-
-        return results.sorted { $0.date < $1.date }
+        let latest = workouts
+            .sorted { $0.workoutDate > $1.workoutDate }
+            .lazy
+            .compactMap { exerciseData(for: exerciseID, in: $0) }
+            .first
+        return latest?.exerciseName ?? "Unknown Exercise"
     }
 
     // MARK: - Personal Records
 
-    /// Detect personal records for a specific exercise
-    /// - Parameters:
-    ///   - exerciseName: Name of the exercise
-    ///   - workouts: Array of workouts sorted by date
-    /// - Returns: Array of personal records
-    static func detectPersonalRecords(
-        for exerciseName: String,
-        in workouts: [WorkoutEntry]
-    ) -> [PersonalRecord] {
+    /// Detect personal records (new best estimated 1RM) for an exercise, oldest first
+    static func detectPersonalRecords(for exerciseID: UUID, in workouts: [WorkoutEntry]) -> [PersonalRecord] {
         var records: [PersonalRecord] = []
         var currentBest1RM: Double = 0
 
-        // Sort workouts by date
-        let sortedWorkouts = workouts.sorted { $0.workoutDate < $1.workoutDate }
+        for workout in workouts.sorted(by: { $0.workoutDate < $1.workoutDate }) {
+            guard let exercise = exerciseData(for: exerciseID, in: workout) else { continue }
 
-        for workout in sortedWorkouts {
-            guard let exercise = workout.exercisesData.first(where: { $0.exerciseName == exerciseName }) else {
-                continue
-            }
-
-            // Check all sets for PRs
-            for set in exercise.sets {
-                for weightRep in set.weightsAndReps {
-                    let estimated1RM = estimate1RM(weight: weightRep.weight, reps: weightRep.reps)
-
-                    if estimated1RM > currentBest1RM {
-                        currentBest1RM = estimated1RM
-                        let pr = PersonalRecord(
-                            date: workout.workoutDate,
-                            weight: weightRep.weight,
-                            reps: weightRep.reps,
-                            estimatedOneRM: estimated1RM
-                        )
-                        records.append(pr)
-                    }
+            for weightRep in exercise.allWeightReps where weightRep.reps > 0 && weightRep.weight > 0 {
+                let estimated1RM = estimate1RM(weight: weightRep.weight, reps: weightRep.reps)
+                if estimated1RM > currentBest1RM {
+                    currentBest1RM = estimated1RM
+                    records.append(PersonalRecord(
+                        date: workout.workoutDate,
+                        weight: weightRep.weight,
+                        reps: weightRep.reps,
+                        estimatedOneRM: estimated1RM
+                    ))
                 }
             }
         }
@@ -175,150 +61,94 @@ actor AnalyticsService {
         return records
     }
 
+    /// PR summary for every exercise that has at least one PR, newest PR first
+    static func personalRecordGroups(workouts: [WorkoutEntry], exercises: [Exercise]) -> [ExercisePRGroup] {
+        let exerciseIDs = Set(workouts.flatMap { $0.exercisesData.map(\.exerciseID) })
+
+        return exerciseIDs.compactMap { exerciseID -> ExercisePRGroup? in
+            let prs = detectPersonalRecords(for: exerciseID, in: workouts)
+            guard let latestPR = prs.max(by: { $0.date < $1.date }) else { return nil }
+
+            return ExercisePRGroup(
+                exerciseID: exerciseID,
+                exerciseName: displayName(for: exerciseID, exercises: exercises, workouts: workouts),
+                muscleGroup: exercises.first { $0.id == exerciseID }?.muscleGroup ?? MuscleGroup.other.rawValue,
+                latestPR: latestPR,
+                totalPRs: prs.count
+            )
+        }
+        .sorted { $0.latestPR.date > $1.latestPR.date }
+    }
+
     // MARK: - 1RM Estimation
 
-    /// Estimate 1 rep max using the Brzycki formula
-    /// Formula: weight × (36 / (37 - reps))
-    /// - Parameters:
-    ///   - weight: Weight lifted in kg
-    ///   - reps: Number of reps performed
-    /// - Returns: Estimated 1RM in kg
+    /// Estimate 1 rep max using the Brzycki formula: weight × (36 / (37 − reps))
     static func estimate1RM(weight: Double, reps: Int) -> Double {
-        // For 1 rep, the weight is already the 1RM
-        guard reps > 1 else { return weight }
-
-        // Brzycki formula is accurate up to 36 reps
-        guard reps < 37 else { return weight }
-
+        // 1 rep is already the 1RM; formula is only valid below 37 reps
+        guard reps > 1, reps < 37 else { return weight }
         return weight * (36.0 / (37.0 - Double(reps)))
     }
 
-    // MARK: - Muscle Group Analysis
+    // MARK: - Averages
 
-    /// Calculate volume distribution across muscle groups
-    /// - Parameters:
-    ///   - workouts: Array of workouts
-    ///   - exerciseMuscleGroupMap: Dictionary mapping exercise names to muscle groups
-    /// - Returns: Dictionary of muscle group to total volume (doubled for unilateral exercises)
-    static func calculateMuscleGroupDistribution(
-        in workouts: [WorkoutEntry],
-        exerciseMuscleGroupMap: [String: String]
-    ) -> [String: Double] {
-        var distribution: [String: Double] = [:]
-
-        for workout in workouts {
-            for exercise in workout.exercisesData {
-                // Look up muscle group for this exercise
-                guard let muscleGroup = exerciseMuscleGroupMap[exercise.exerciseName] else {
-                    continue
-                }
-
-                // Calculate volume for this exercise
-                let multiplier = exercise.isUnilateral ? 2.0 : 1.0
-                var exerciseVolume = 0.0
-                for set in exercise.sets {
-                    for weightRep in set.weightsAndReps {
-                        exerciseVolume += weightRep.weight * Double(weightRep.reps) * multiplier
-                    }
-                }
-
-                // Add to muscle group total
-                distribution[muscleGroup, default: 0] += exerciseVolume
-            }
-        }
-
-        return distribution
+    /// Average weight per logged entry for an exercise
+    static func averageWeight(for exerciseID: UUID, in workouts: [WorkoutEntry]) -> Double? {
+        let entries = workouts.compactMap { exerciseData(for: exerciseID, in: $0) }.flatMap(\.allWeightReps)
+        guard !entries.isEmpty else { return nil }
+        return entries.reduce(0) { $0 + $1.weight } / Double(entries.count)
     }
 
-    // MARK: - Frequency Analysis
-
-    /// Calculate how many times each exercise was performed
-    /// - Parameter workouts: Array of workouts
-    /// - Returns: Dictionary of exercise name to count
-    static func exerciseFrequency(in workouts: [WorkoutEntry]) -> [String: Int] {
-        var frequency: [String: Int] = [:]
-
-        for workout in workouts {
-            for exercise in workout.exercisesData {
-                frequency[exercise.exerciseName, default: 0] += 1
-            }
-        }
-
-        return frequency
+    /// Average reps per logged entry for an exercise
+    static func averageReps(for exerciseID: UUID, in workouts: [WorkoutEntry]) -> Double? {
+        let entries = workouts.compactMap { exerciseData(for: exerciseID, in: $0) }.flatMap(\.allWeightReps)
+        guard !entries.isEmpty else { return nil }
+        return Double(entries.reduce(0) { $0 + $1.reps }) / Double(entries.count)
     }
 
-    /// Calculate workout frequency by week
-    /// - Parameter workouts: Array of workouts
-    /// - Returns: Dictionary of week start date to workout count
-    static func weeklyFrequency(workouts: [WorkoutEntry]) -> [Date: Int] {
-        var frequency: [Date: Int] = [:]
-        let calendar = Calendar.current
+    // MARK: - Weekly Goals & Streaks
 
-        for workout in workouts {
-            guard let weekStart = calendar.date(
-                from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: workout.workoutDate)
-            ) else {
-                continue
-            }
-
-            frequency[weekStart, default: 0] += 1
-        }
-
-        return frequency
+    /// Start of the week containing `date`
+    static func weekStart(for date: Date, calendar: Calendar = .current) -> Date {
+        calendar.startOfWeek(for: date)
     }
 
-    // MARK: - Average Calculations
-
-    /// Calculate average weight for an exercise across all workouts
-    /// - Parameters:
-    ///   - exerciseName: Name of the exercise
-    ///   - workouts: Array of workouts
-    /// - Returns: Average weight in kg, or nil if no data
-    static func averageWeight(for exerciseName: String, in workouts: [WorkoutEntry]) -> Double? {
-        var totalWeight = 0.0
-        var count = 0
-
+    /// Number of workouts per week, keyed by week start date
+    static func workoutsByWeek(_ workouts: [WorkoutEntry], calendar: Calendar = .current) -> [Date: Int] {
+        var result: [Date: Int] = [:]
         for workout in workouts {
-            guard let exercise = workout.exercisesData.first(where: { $0.exerciseName == exerciseName }) else {
-                continue
-            }
-
-            for set in exercise.sets {
-                for weightRep in set.weightsAndReps {
-                    totalWeight += weightRep.weight
-                    count += 1
-                }
-            }
+            result[calendar.startOfWeek(for: workout.workoutDate), default: 0] += 1
         }
-
-        guard count > 0 else { return nil }
-        return totalWeight / Double(count)
+        return result
     }
 
-    /// Calculate average reps for an exercise across all workouts
-    /// - Parameters:
-    ///   - exerciseName: Name of the exercise
-    ///   - workouts: Array of workouts
-    /// - Returns: Average reps, or nil if no data
-    static func averageReps(for exerciseName: String, in workouts: [WorkoutEntry]) -> Double? {
-        var totalReps = 0
-        var count = 0
+    /// Consecutive weeks meeting the weekly goal, counting back from now.
+    /// The current week only counts once its goal is met (an in-progress week doesn't break the streak).
+    static func currentStreak(workouts: [WorkoutEntry], weeklyGoal: Int, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        guard weeklyGoal > 0 else { return 0 }
 
-        for workout in workouts {
-            guard let exercise = workout.exercisesData.first(where: { $0.exerciseName == exerciseName }) else {
-                continue
-            }
+        let counts = workoutsByWeek(workouts, calendar: calendar)
+        var week = calendar.startOfWeek(for: now)
+        var streak = 0
 
-            for set in exercise.sets {
-                for weightRep in set.weightsAndReps {
-                    totalReps += weightRep.reps
-                    count += 1
-                }
-            }
+        // Current week in progress: don't count it yet, but don't break the streak either
+        if (counts[week] ?? 0) < weeklyGoal {
+            guard let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: week) else { return 0 }
+            week = previous
         }
 
-        guard count > 0 else { return nil }
-        return Double(totalReps) / Double(count)
+        while (counts[week] ?? 0) >= weeklyGoal {
+            streak += 1
+            guard let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: week) else { break }
+            week = previous
+        }
+
+        return streak
+    }
+
+    /// Total number of weeks in which the weekly goal was met
+    static func totalGoalsMet(workouts: [WorkoutEntry], weeklyGoal: Int) -> Int {
+        guard weeklyGoal > 0 else { return 0 }
+        return workoutsByWeek(workouts).values.filter { $0 >= weeklyGoal }.count
     }
 }
 
@@ -332,11 +162,22 @@ struct PersonalRecord: Identifiable, Codable, Sendable {
     let reps: Int
     let estimatedOneRM: Double
 
-    nonisolated init(date: Date, weight: Double, reps: Int, estimatedOneRM: Double) {
+    init(date: Date, weight: Double, reps: Int, estimatedOneRM: Double) {
         self.id = UUID()
         self.date = date
         self.weight = weight
         self.reps = reps
         self.estimatedOneRM = estimatedOneRM
     }
+}
+
+/// PR summary for a single exercise
+struct ExercisePRGroup: Identifiable {
+    let exerciseID: UUID
+    let exerciseName: String
+    let muscleGroup: String
+    let latestPR: PersonalRecord
+    let totalPRs: Int
+
+    var id: UUID { exerciseID }
 }

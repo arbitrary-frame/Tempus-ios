@@ -7,13 +7,11 @@
 
 import SwiftUI
 import SwiftData
-import WidgetKit
 
 struct WorkoutEditView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query private var allExercises: [Exercise]
-    @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var allWorkouts: [WorkoutEntry]
 
     let workout: WorkoutEntry
 
@@ -26,24 +24,35 @@ struct WorkoutEditView: View {
     @State private var showingSaveAsRoutine = false
     @State private var showingReorderSheet = false
     @State private var selectedExerciseForHistory: Exercise?
+    @State private var showingDiscardConfirmation = false
+    @State private var saveErrorMessage: String?
+    @State private var deleteOnDisappear = false
+    @State private var previousWorkoutData: [UUID: WorkoutExerciseData] = [:]
     @FocusState private var focusedField: Bool
 
-    // Cached previous workout data lookup - prevents N+1 query pattern
-    private var previousWorkoutDataCache: [UUID: WorkoutExerciseData] {
-        var cache: [UUID: WorkoutExerciseData] = [:]
-        for otherWorkout in allWorkouts {
-            // Skip current workout and only look at workouts before the current one
-            guard otherWorkout.id != workout.id, otherWorkout.workoutDate < workoutDate else {
-                continue
-            }
-            for exerciseData in otherWorkout.exercisesData {
-                // Only keep the most recent (first occurrence due to reverse sort)
-                if cache[exerciseData.exerciseID] == nil {
-                    cache[exerciseData.exerciseID] = exerciseData
-                }
+    /// True if anything differs from what's saved
+    private var hasUnsavedChanges: Bool {
+        workoutName != workout.workoutName
+            || workoutDate != workout.workoutDate
+            || workoutNotes != (workout.notes ?? "")
+            || workoutExercises.map { $0.toData() }.contentSignature != workout.exercisesData.contentSignature
+    }
+
+    /// Most recent data for each exercise from workouts before this one
+    private func loadPreviousWorkoutData(before date: Date) -> [UUID: WorkoutExerciseData] {
+        let workoutID = workout.id
+        let descriptor = FetchDescriptor<WorkoutEntry>(
+            predicate: #Predicate { $0.workoutDate < date && $0.id != workoutID },
+            sortBy: [SortDescriptor(\.workoutDate, order: .reverse)]
+        )
+        let workouts = (try? modelContext.fetch(descriptor)) ?? []
+        var result: [UUID: WorkoutExerciseData] = [:]
+        for otherWorkout in workouts {
+            for exerciseData in otherWorkout.exercisesData where result[exerciseData.exerciseID] == nil {
+                result[exerciseData.exerciseID] = exerciseData
             }
         }
-        return cache
+        return result
     }
 
     init(workout: WorkoutEntry) {
@@ -79,7 +88,7 @@ struct WorkoutEditView: View {
                         Section {
                             ExerciseEntryView(
                                 exerciseEntry: $exerciseEntry,
-                                previousData: previousWorkoutDataCache[exerciseEntry.exerciseID],
+                                previousData: previousWorkoutData[exerciseEntry.exerciseID],
                                 focusedField: $focusedField
                             )
                         } header: {
@@ -154,7 +163,17 @@ struct WorkoutEditView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        dismiss()
+                        if hasUnsavedChanges {
+                            showingDiscardConfirmation = true
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    .confirmationDialog("Discard your changes?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
+                        Button("Discard Changes", role: .destructive) {
+                            dismiss()
+                        }
+                        Button("Keep Editing", role: .cancel) {}
                     }
                 }
 
@@ -220,6 +239,11 @@ struct WorkoutEditView: View {
             } message: {
                 Text("This action cannot be undone.")
             }
+            .saveErrorAlert(message: $saveErrorMessage)
+            .task(id: workoutDate) {
+                previousWorkoutData = loadPreviousWorkoutData(before: workoutDate)
+            }
+            .onDisappear(perform: deleteWorkoutIfRequested)
         }
     }
 
@@ -235,7 +259,7 @@ struct WorkoutEditView: View {
         let exercisesData = workoutExercises.map { entry in
             // Try to find the exercise in the current library
             let exercise = allExercises.first { $0.id == entry.exerciseID }
-            let isUnilateral = exercise?.tags.contains("unilateral") ?? entry.isUnilateral
+            let isUnilateral = exercise?.tags.contains(ExerciseTag.unilateral) ?? entry.isUnilateral
 
             return WorkoutExerciseData(
                 exerciseID: entry.exerciseID,
@@ -252,35 +276,45 @@ struct WorkoutEditView: View {
         workout.exercisesData = exercisesData
         workout.notes = workoutNotes.isEmpty ? nil : workoutNotes
 
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            saveErrorMessage = error.localizedDescription
+            HapticManager.shared.trigger(.error)
+            return
+        }
+
         HapticManager.shared.trigger(.success)
+        WidgetRefresher.reloadAll()
         dismiss()
     }
 
     private func deleteWorkout() {
         HapticManager.shared.trigger(.warning)
-
-        // Dismiss first to avoid crash
+        // Deleted in onDisappear, once this screen is no longer displaying the workout
+        deleteOnDisappear = true
         dismiss()
+    }
 
-        // Delay deletion slightly to allow sheet to dismiss
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            modelContext.delete(workout)
+    private func deleteWorkoutIfRequested() {
+        guard deleteOnDisappear else { return }
+        modelContext.delete(workout)
+        modelContext.saveOrRollback()
+        WidgetRefresher.reloadAll()
+    }
+}
 
-            // Save and refresh widgets after deletion
-            do {
-                try modelContext.save()
-                print("✅ Workout deleted from SwiftData (Edit View)")
-            } catch {
-                print("❌ Failed to save after deletion: \(error)")
-            }
-
-            print("🔄 Requesting widget refresh after deletion...")
-            WidgetCenter.shared.reloadAllTimelines()
-            WidgetCenter.shared.reloadTimelines(ofKind: "GoalProgressWidget")
-            WidgetCenter.shared.reloadTimelines(ofKind: "ExercisesWidget")
-            WidgetCenter.shared.reloadTimelines(ofKind: "WeightWidget")
-            WidgetCenter.shared.reloadTimelines(ofKind: "CombinedStatsWidget")
+private extension Array where Element == WorkoutExerciseData {
+    /// Content-only description (ignores generated IDs) used to detect edits
+    var contentSignature: String {
+        map { exercise in
+            let sets = exercise.sets
+                .map { $0.weightsAndReps.map { "\($0.weight)x\($0.reps)" }.joined(separator: ",") }
+                .joined(separator: ";")
+            return "\(exercise.exerciseID)|\(exercise.notes ?? "")|\(sets)"
         }
+        .joined(separator: "\n")
     }
 }
 

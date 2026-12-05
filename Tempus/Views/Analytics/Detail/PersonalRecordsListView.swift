@@ -13,44 +13,14 @@ struct PersonalRecordsListView: View {
     let exercises: [Exercise]
 
     @State private var groupedPRs: [String: [ExercisePRGroup]] = [:]
-    @State private var selectedExercise: String?
+    @State private var selectedExercise: ExercisePRGroup?
     @State private var showingInfo = false
 
     private func loadPRs() {
-        // Get all unique exercises from workouts
-        let exerciseNames = Set(workouts.flatMap { workout in
-            workout.exercisesData.map { $0.exerciseName }
-        })
-
-        // Group by muscle group
-        var grouped: [String: [ExercisePRGroup]] = [:]
-
-        for exerciseName in exerciseNames {
-            let prs = AnalyticsService.detectPersonalRecords(for: exerciseName, in: workouts)
-            guard !prs.isEmpty,
-                  let latestPR = prs.sorted(by: { $0.date > $1.date }).first else {
-                continue
-            }
-
-            // Get muscle group from exercise library
-            let muscleGroup = exercises.first { $0.name == exerciseName }?.muscleGroup ?? "Other"
-
-            let prGroup = ExercisePRGroup(
-                exerciseName: exerciseName,
-                muscleGroup: muscleGroup,
-                latestPR: latestPR,
-                totalPRs: prs.count
-            )
-
-            grouped[muscleGroup, default: []].append(prGroup)
-        }
-
-        // Sort each group by latest PR date
-        for (key, value) in grouped {
-            grouped[key] = value.sorted { $0.latestPR.date > $1.latestPR.date }
-        }
-
-        groupedPRs = grouped
+        groupedPRs = Dictionary(
+            grouping: AnalyticsService.personalRecordGroups(workouts: workouts, exercises: exercises),
+            by: \.muscleGroup
+        )
     }
 
     var body: some View {
@@ -68,11 +38,11 @@ struct PersonalRecordsListView: View {
                         ForEach(groupedPRs.keys.sorted(), id: \.self) { muscleGroup in
                             Section {
                                 VStack(spacing: 12) {
-                                    ForEach(groupedPRs[muscleGroup] ?? [], id: \.exerciseName) { prGroup in
+                                    ForEach(groupedPRs[muscleGroup] ?? []) { prGroup in
                                         PRDetailRow(prGroup: prGroup)
                                             .onTapGesture {
                                                 HapticManager.shared.trigger(.light)
-                                                selectedExercise = prGroup.exerciseName
+                                                selectedExercise = prGroup
                                             }
                                     }
                                 }
@@ -112,23 +82,15 @@ struct PersonalRecordsListView: View {
             .onAppear {
                 loadPRs()
             }
-            .sheet(item: Binding(
-                get: { selectedExercise.map { ExerciseSelection(name: $0) } },
-                set: { selectedExercise = $0?.name }
-            )) { selection in
+            .sheet(item: $selectedExercise) { selection in
                 ExerciseDetailView(
-                    exerciseName: selection.name,
+                    exerciseID: selection.exerciseID,
                     workouts: workouts,
                     exercises: exercises
                 )
             }
         }
     }
-}
-
-struct ExerciseSelection: Identifiable {
-    let id = UUID()
-    let name: String
 }
 
 struct PRDetailRow: View {

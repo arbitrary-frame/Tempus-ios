@@ -12,8 +12,9 @@ struct ExercisesListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
-    @AppGroupStorage("weeklyWorkoutGoal") private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
     @Binding var showPresetBrowserFromOnboarding: Bool
+    @State private var saveErrorMessage: String?
     @State private var searchText = ""
     @State private var showingCreateForm = false
     @State private var showingPresetBrowser = false
@@ -25,7 +26,7 @@ struct ExercisesListView: View {
     @State private var exerciseToDelete: Exercise?
 
     private var currentStreak: Int {
-        AnalyticsHelper.calculateCurrentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
+        AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
     }
 
     var filteredExercises: [Exercise] {
@@ -67,7 +68,11 @@ struct ExercisesListView: View {
     private func confirmDelete() {
         guard let exercise = exerciseToDelete else { return }
         modelContext.delete(exercise)
-        try? modelContext.save()
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
+        }
         HapticManager.shared.trigger(.success)
         exerciseToDelete = nil
     }
@@ -76,7 +81,11 @@ struct ExercisesListView: View {
         guard let exercise else { return }
         exercise.isArchived = true
         exercise.updatedAt = Date()
-        try? modelContext.save()
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
+        }
         HapticManager.shared.trigger(.success)
         exerciseToDelete = nil
     }
@@ -221,6 +230,7 @@ struct ExercisesListView: View {
                 }
             }
             .navigationTitle("Exercises")
+            .saveErrorAlert(message: $saveErrorMessage)
             .searchable(text: $searchText, prompt: "Search exercises")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -286,7 +296,7 @@ struct ExercisesListView: View {
                     Text("'\(exercise.name)' has been used in past workouts and cannot be deleted. You can archive it instead to hide it from this list whilst preserving all historical data.")
                 }
             }
-            .onChange(of: showPresetBrowserFromOnboarding) { _, newValue in
+            .onChange(of: showPresetBrowserFromOnboarding, initial: true) { _, newValue in
                 if newValue {
                     showingPresetBrowser = true
                     showPresetBrowserFromOnboarding = false

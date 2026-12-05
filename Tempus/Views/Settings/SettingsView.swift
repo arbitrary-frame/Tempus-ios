@@ -7,7 +7,6 @@
 
 import SwiftUI
 import SwiftData
-import WidgetKit
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
@@ -15,9 +14,9 @@ struct SettingsView: View {
     @Query private var workouts: [WorkoutEntry]
     @Query private var exercises: [Exercise]
     @Query private var routines: [WorkoutRoutine]
-    @EnvironmentObject var themeManager: ThemeManager
+    @Environment(ThemeManager.self) private var themeManager
     @AppStorage("userName") private var userName: String = ""
-    @AppGroupStorage("weeklyWorkoutGoal") private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = true
 
     @State private var exportItem: ExportItem?
@@ -38,7 +37,11 @@ struct SettingsView: View {
             List {
                 // Appearance Section
                 Section("Appearance") {
-                    Toggle("Dark Mode", isOn: $themeManager.isDarkMode)
+                    Picker("Theme", selection: Bindable(themeManager).theme) {
+                        ForEach(AppTheme.allCases) { theme in
+                            Text(theme.title).tag(theme)
+                        }
+                    }
                 }
 
                 // Goals Section
@@ -47,6 +50,9 @@ struct SettingsView: View {
                         ForEach(1...7, id: \.self) { number in
                             Text("\(number) workout\(number == 1 ? "" : "s")").tag(number)
                         }
+                    }
+                    .onChange(of: weeklyWorkoutGoal) {
+                        WidgetRefresher.reloadAll()
                     }
                 } header: {
                     Text("Goals")
@@ -135,7 +141,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Version")
                         Spacer()
-                        Text("1.0.0")
+                        Text(Self.appVersion)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -219,7 +225,7 @@ struct SettingsView: View {
         // Create metadata
         let metadata = ExportMetadata(
             exportDate: Date(),
-            appVersion: "1.0.0",
+            appVersion: Self.appVersion,
             totalWorkouts: workouts.count,
             totalExercises: exercises.count,
             totalRoutines: routines.count,
@@ -285,7 +291,7 @@ struct SettingsView: View {
                     name: routine.name,
                     description: routine.routineDescription,
                     emoji: routine.emoji,
-                    exerciseIDs: routine.exercises.map { $0.id.uuidString },
+                    exerciseIDs: routine.orderedExerciseIDs.map(\.uuidString),
                     createdAt: routine.createdAt,
                     updatedAt: routine.updatedAt
                 )
@@ -363,123 +369,62 @@ struct SettingsView: View {
     private func performImport() {
         guard let data = importData else { return }
 
+        // Step 1: Validate and convert the whole file BEFORE touching existing data,
+        // so a malformed file can never leave the app half-imported or empty.
+        let imported: ImportedData
         do {
-            HapticManager.shared.trigger(.warning)
-
-            // Step 1: Delete all existing data
-            for workout in workouts {
-                modelContext.delete(workout)
-            }
-            for routine in routines {
-                modelContext.delete(routine)
-            }
-            for exercise in exercises {
-                modelContext.delete(exercise)
-            }
-
-            // Step 2: Import exercises first (maintain UUIDs)
-            var exerciseMap: [String: Exercise] = [:]
-            for exportExercise in data.exercises {
-                guard let uuid = UUID(uuidString: exportExercise.id) else { continue }
-
-                let exercise = Exercise(
-                    name: exportExercise.name,
-                    muscleGroup: exportExercise.muscleGroup,
-                    tags: exportExercise.tags,
-                    exerciseDescription: exportExercise.description,
-                    imageURL: exportExercise.imageURL
-                )
-                exercise.id = uuid
-                exercise.isArchived = exportExercise.isArchived
-                exercise.createdAt = exportExercise.createdAt
-                exercise.updatedAt = exportExercise.updatedAt
-
-                modelContext.insert(exercise)
-                exerciseMap[exportExercise.id] = exercise
-            }
-
-            // Step 3: Import routines (link to exercises)
-            var routineMap: [String: WorkoutRoutine] = [:]
-            for exportRoutine in data.routines {
-                guard let uuid = UUID(uuidString: exportRoutine.id) else { continue }
-
-                // Link to exercises
-                let linkedExercises = exportRoutine.exerciseIDs.compactMap { exerciseMap[$0] }
-
-                let routine = WorkoutRoutine(
-                    name: exportRoutine.name,
-                    routineDescription: exportRoutine.description,
-                    emoji: exportRoutine.emoji,
-                    exercises: linkedExercises
-                )
-                routine.id = uuid
-                routine.createdAt = exportRoutine.createdAt
-                routine.updatedAt = exportRoutine.updatedAt
-
-                modelContext.insert(routine)
-                routineMap[exportRoutine.id] = routine
-            }
-
-            // Step 4: Import workouts
-            for exportWorkout in data.workouts {
-                guard let uuid = UUID(uuidString: exportWorkout.id) else { continue }
-
-                // Convert exercises data
-                let exercisesData = exportWorkout.exercises.map { exportExercise -> WorkoutExerciseData in
-                    guard let exerciseUUID = UUID(uuidString: exportExercise.exerciseID) else {
-                        fatalError("Invalid exercise ID")
-                    }
-
-                    let sets = exportExercise.sets.map { exportSet -> WorkoutSet in
-                        let weightsAndReps = exportSet.weightsAndReps.map { exportWR in
-                            WeightRep(weight: exportWR.weight, reps: exportWR.reps)
-                        }
-                        return WorkoutSet(setNumber: exportSet.setNumber, weightsAndReps: weightsAndReps)
-                    }
-
-                    return WorkoutExerciseData(
-                        exerciseID: exerciseUUID,
-                        exerciseName: exportExercise.name,
-                        isUnilateral: exportExercise.isUnilateral,
-                        sets: sets,
-                        notes: exportExercise.notes
-                    )
-                }
-
-                // Link to routine if applicable
-                let routine = exportWorkout.routineID.flatMap { routineMap[$0] }
-
-                let workout = WorkoutEntry(
-                    name: exportWorkout.name,
-                    date: exportWorkout.date,
-                    routine: routine,
-                    exercisesData: exercisesData,
-                    notes: exportWorkout.notes
-                )
-                workout.id = uuid
-                workout.createdAt = exportWorkout.createdAt
-
-                modelContext.insert(workout)
-            }
-
-            // Step 5: Import user settings
-            userName = data.userSettings.userName
-            weeklyWorkoutGoal = data.userSettings.weeklyWorkoutGoal
-
-            // Step 6: Save everything
-            try modelContext.save()
-
-            // Step 7: Reload widgets
-            WidgetCenter.shared.reloadAllTimelines()
-
-            // Success!
-            HapticManager.shared.trigger(.success)
-            showingImportSuccess = true
+            imported = try ImportedData(from: data)
         } catch {
-            importErrorMessage = "Import failed: \(error.localizedDescription)"
+            importErrorMessage = "Import failed: \(error.localizedDescription)\n\nYour existing data has not been changed."
             showingImportError = true
             HapticManager.shared.trigger(.error)
+            return
         }
+
+        HapticManager.shared.trigger(.warning)
+
+        // Step 2: Replace existing data
+        workouts.forEach { modelContext.delete($0) }
+        routines.forEach { modelContext.delete($0) }
+        exercises.forEach { modelContext.delete($0) }
+
+        var exerciseMap: [UUID: Exercise] = [:]
+        for exercise in imported.exercises {
+            modelContext.insert(exercise)
+            exerciseMap[exercise.id] = exercise
+        }
+
+        var routineMap: [UUID: WorkoutRoutine] = [:]
+        for (routine, exerciseIDs) in imported.routines {
+            let updatedAt = routine.updatedAt
+            routine.setExercises(exerciseIDs.compactMap { exerciseMap[$0] })
+            routine.updatedAt = updatedAt
+            modelContext.insert(routine)
+            routineMap[routine.id] = routine
+        }
+
+        for (workout, routineID) in imported.workouts {
+            workout.routine = routineID.flatMap { routineMap[$0] }
+            modelContext.insert(workout)
+        }
+
+        // Step 3: Save, or roll back so nothing is lost if saving fails
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            importErrorMessage = "Import failed: \(error.localizedDescription)\n\nYour existing data has not been changed."
+            showingImportError = true
+            HapticManager.shared.trigger(.error)
+            return
+        }
+
+        userName = data.userSettings.userName
+        weeklyWorkoutGoal = data.userSettings.weeklyWorkoutGoal
+
+        WidgetRefresher.reloadAll()
+        HapticManager.shared.trigger(.success)
+        showingImportSuccess = true
     }
 
     private func resetAppToDefault() {
@@ -500,8 +445,16 @@ struct SettingsView: View {
             modelContext.delete(exercise)
         }
 
-        // Save context
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            importErrorMessage = "Reset failed: \(error.localizedDescription)"
+            showingImportError = true
+            HapticManager.shared.trigger(.error)
+            return
+        }
+        WidgetRefresher.reloadAll()
 
         // Reset user preferences (but keep theme preference)
         userName = ""
@@ -510,6 +463,89 @@ struct SettingsView: View {
 
         // Trigger success haptic
         HapticManager.shared.trigger(.success)
+    }
+}
+
+extension SettingsView {
+    /// Marketing version and build number from the app bundle, e.g. "1.0.2 (8)"
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+}
+
+// MARK: - Import Conversion
+
+enum ImportError: LocalizedError {
+    case invalidID(String, context: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidID(let id, let context):
+            "The file contains an invalid ID '\(id)' (\(context))."
+        }
+    }
+}
+
+/// Fully validated import, built from an `ExportData` file without touching the database
+struct ImportedData {
+    let exercises: [Exercise]
+    let routines: [(routine: WorkoutRoutine, exerciseIDs: [UUID])]
+    let workouts: [(workout: WorkoutEntry, routineID: UUID?)]
+
+    init(from data: ExportData) throws {
+        func uuid(_ string: String, _ context: String) throws -> UUID {
+            guard let id = UUID(uuidString: string) else { throw ImportError.invalidID(string, context: context) }
+            return id
+        }
+
+        exercises = try data.exercises.map { item in
+            let exercise = Exercise(
+                name: item.name,
+                muscleGroup: item.muscleGroup,
+                tags: item.tags,
+                exerciseDescription: item.description,
+                imageURL: item.imageURL
+            )
+            exercise.id = try uuid(item.id, "exercise '\(item.name)'")
+            exercise.isArchived = item.isArchived
+            exercise.createdAt = item.createdAt
+            exercise.updatedAt = item.updatedAt
+            return exercise
+        }
+
+        routines = try data.routines.map { item in
+            let routine = WorkoutRoutine(name: item.name, routineDescription: item.description, emoji: item.emoji)
+            routine.id = try uuid(item.id, "routine '\(item.name)'")
+            routine.createdAt = item.createdAt
+            routine.updatedAt = item.updatedAt
+            let exerciseIDs = try item.exerciseIDs.map { try uuid($0, "routine '\(item.name)'") }
+            return (routine, exerciseIDs)
+        }
+
+        workouts = try data.workouts.map { item in
+            let exercisesData = try item.exercises.map { exercise in
+                WorkoutExerciseData(
+                    exerciseID: try uuid(exercise.exerciseID, "workout '\(item.name)'"),
+                    exerciseName: exercise.name,
+                    isUnilateral: exercise.isUnilateral,
+                    sets: exercise.sets.map { set in
+                        WorkoutSet(
+                            setNumber: set.setNumber,
+                            weightsAndReps: set.weightsAndReps.map { WeightRep(weight: $0.weight, reps: $0.reps) }
+                        )
+                    },
+                    notes: exercise.notes
+                )
+            }
+            let workout = WorkoutEntry(name: item.name, date: item.date, exercisesData: exercisesData, notes: item.notes)
+            workout.id = try uuid(item.id, "workout '\(item.name)'")
+            workout.createdAt = item.createdAt
+            let routineID = try item.routineID.map { try uuid($0, "workout '\(item.name)'") }
+            return (workout, routineID)
+        }
     }
 }
 
@@ -625,6 +661,6 @@ struct ExportItem: Identifiable {
 
 #Preview {
     SettingsView()
-        .environmentObject(ThemeManager())
+        .environment(ThemeManager())
         .modelContainer(for: [Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
 }
