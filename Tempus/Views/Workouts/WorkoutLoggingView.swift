@@ -24,6 +24,10 @@ struct WorkoutLoggingView: View {
     @State private var showingDiscardConfirmation = false
     @State private var saveErrorMessage: String?
     @State private var previousWorkoutData: [UUID: WorkoutExerciseData] = [:]
+    @State private var routineSessions: [WorkoutEntry] = []
+    @State private var addedSuggestions: [RoutineSuggestion] = []
+    @State private var skippedSuggestions: [RoutineSuggestion] = []
+    @State private var showingRoutineSuggestions = true
     @FocusState private var focusedField: Bool
 
     // Track if name was from routine to auto-update it
@@ -33,11 +37,7 @@ struct WorkoutLoggingView: View {
 
     /// True once the user has entered anything worth keeping
     private var hasUnsavedChanges: Bool {
-        !workoutNotes.isEmpty || workoutExercises.contains { entry in
-            entry.notes?.isEmpty == false || entry.sets.contains { set in
-                set.weightsAndReps.contains { $0.weight > 0 || $0.reps > 0 }
-            }
-        }
+        !workoutNotes.isEmpty || workoutExercises.contains { $0.hasLoggedData || $0.notes?.isEmpty == false }
     }
 
     private static let dateFormatter: DateFormatter = {
@@ -84,6 +84,24 @@ struct WorkoutLoggingView: View {
     var body: some View {
         NavigationStack {
             List {
+                // Suggestions based on recent sessions of this routine
+                if let routine = sourceRoutine, showingRoutineSuggestions,
+                   !visibleAddedSuggestions.isEmpty || !skippedSuggestions.isEmpty {
+                    Section {
+                        RoutineSuggestionsBanner(
+                            routineName: routine.name,
+                            added: visibleAddedSuggestions,
+                            skipped: skippedSuggestions,
+                            onAdd: addSuggestion,
+                            onAddToRoutine: addSuggestionToRoutine,
+                            onRemoveFromRoutine: removeFromRoutine,
+                            onDismiss: {
+                                withAnimation { showingRoutineSuggestions = false }
+                            }
+                        )
+                    }
+                }
+
                 // Header Section - Workout Name and Date
                 Section {
                     TextField("Workout Name", text: $workoutName)
@@ -228,7 +246,7 @@ struct WorkoutLoggingView: View {
                 }
             }
             .sheet(isPresented: $showingExercisePicker) {
-                ExercisePickerView(selectedExercises: $workoutExercises)
+                ExercisePickerView(selectedExercises: $workoutExercises, routine: sourceRoutine)
             }
             .sheet(isPresented: $showingReorderSheet) {
                 WorkoutExerciseReorderView(exercises: $workoutExercises)
@@ -239,6 +257,7 @@ struct WorkoutLoggingView: View {
             .saveErrorAlert(message: $saveErrorMessage)
             .task {
                 previousWorkoutData = loadPreviousWorkoutData()
+                loadRoutineSuggestions()
             }
             .onChange(of: scenePhase) { _, phase in
                 // Keep a draft in case iOS terminates the app while it's in the background
@@ -257,6 +276,88 @@ struct WorkoutLoggingView: View {
             notes: workoutNotes,
             exercises: workoutExercises.map { $0.toData() }
         )
+    }
+
+    // MARK: - Routine Suggestions
+
+    /// Suggestions not already in this workout
+    private var visibleAddedSuggestions: [RoutineSuggestion] {
+        let inWorkout = Set(workoutExercises.map(\.exerciseID))
+        return addedSuggestions.filter { !inWorkout.contains($0.exerciseID) }
+    }
+
+    private func loadRoutineSuggestions() {
+        guard let routine = sourceRoutine, routineSessions.isEmpty else { return }
+        routineSessions = WorkoutSuggestionService.recentSessions(of: routine)
+        addedSuggestions = WorkoutSuggestionService.addedExercises(
+            for: routine,
+            sessions: routineSessions,
+            exercises: allExercises
+        )
+        skippedSuggestions = WorkoutSuggestionService.skippedExercises(for: routine, sessions: routineSessions)
+    }
+
+    /// Adds a suggested exercise where it's usually done, but not before what's already logged
+    private func addSuggestion(_ suggestion: RoutineSuggestion) {
+        guard let exercise = allExercises.first(where: { $0.id == suggestion.exerciseID }) else { return }
+        let index = WorkoutSuggestionService.suggestedInsertionIndex(
+            for: exercise.id,
+            in: workoutExercises,
+            basedOn: routineSessions
+        )
+        HapticManager.shared.trigger(.light)
+        withAnimation(.spring(response: 0.3)) {
+            workoutExercises.insert(
+                WorkoutExerciseEntry(
+                    exerciseID: exercise.id,
+                    exerciseName: exercise.name,
+                    isUnilateral: exercise.tags.contains(ExerciseTag.unilateral)
+                ),
+                at: index
+            )
+        }
+    }
+
+    /// Adds to this workout and permanently to the routine, in its usual position
+    private func addSuggestionToRoutine(_ suggestion: RoutineSuggestion) {
+        guard let routine = sourceRoutine,
+              let exercise = allExercises.first(where: { $0.id == suggestion.exerciseID }) else { return }
+
+        var ordered = routine.orderedExercises
+        let usual = WorkoutSuggestionService.usualIndex(
+            for: exercise.id,
+            in: ordered.map(\.id),
+            basedOn: routineSessions
+        )
+        ordered.insert(exercise, at: min(usual ?? ordered.count, ordered.count))
+        routine.setExercises(ordered)
+
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            return
+        }
+
+        addSuggestion(suggestion)
+        addedSuggestions.removeAll { $0.exerciseID == suggestion.exerciseID }
+        HapticManager.shared.trigger(.success)
+    }
+
+    /// Removes a routine exercise that hasn't been done lately. Also removes it from
+    /// this workout if nothing has been logged for it yet.
+    private func removeFromRoutine(_ suggestion: RoutineSuggestion) {
+        guard let routine = sourceRoutine else { return }
+
+        routine.setExercises(routine.orderedExercises.filter { $0.id != suggestion.exerciseID })
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            return
+        }
+
+        HapticManager.shared.trigger(.success)
+        withAnimation(.spring(response: 0.3)) {
+            skippedSuggestions.removeAll { $0.exerciseID == suggestion.exerciseID }
+            workoutExercises.removeAll { $0.exerciseID == suggestion.exerciseID && !$0.hasLoggedData }
+        }
     }
 
     private func discardAndDismiss() {
@@ -643,10 +744,20 @@ struct SetEntryRow: View {
 // Exercise picker sheet
 struct ExercisePickerView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \Exercise.name) private var allExercises: [Exercise]
     @Binding var selectedExercises: [WorkoutExerciseEntry]
+    /// Routine the workout was started from, used for suggestions
+    var routine: WorkoutRoutine? = nil
+    /// Muscle groups in display order, fixed when the picker opens so the list doesn't jump
+    @State private var sectionOrder: [String] = []
+    @State private var suggestions: [Exercise] = []
     @State private var searchText = ""
     @State private var showingExerciseForm = false
+    /// Where exercises added in this session start going (after the last logged exercise)
+    @State private var insertionAnchor: Int?
+    /// Entries added while the picker has been open, in the order they were picked
+    @State private var addedEntryIDs: [UUID] = []
 
     var filteredExercises: [Exercise] {
         let available = allExercises.filter { !$0.isArchived }
@@ -661,27 +772,32 @@ struct ExercisePickerView: View {
         Dictionary(grouping: filteredExercises) { $0.muscleGroup }
     }
 
+    /// Muscle groups with the workout's own groups first
+    private var orderedGroups: [String] {
+        groupedExercises.keys.sorted { lhs, rhs in
+            let left = sectionOrder.firstIndex(of: lhs) ?? .max
+            let right = sectionOrder.firstIndex(of: rhs) ?? .max
+            return left != right ? left < right : lhs < rhs
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                ForEach(groupedExercises.keys.sorted(), id: \.self) { muscleGroup in
+                if searchText.isEmpty && !suggestions.isEmpty {
                     Section {
-                        ForEach(groupedExercises[muscleGroup]!) { exercise in
-                            Button {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                    addExercise(exercise)
-                                }
-                            } label: {
-                                HStack {
-                                    Text(exercise.name)
-                                    Spacer()
-                                    if isSelected(exercise) {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(.accent)
-                                            .symbolRenderingMode(.hierarchical)
-                                    }
-                                }
-                            }
+                        ForEach(suggestions) { exercise in
+                            exerciseRow(exercise)
+                        }
+                    } header: {
+                        Label("Suggested", systemImage: "sparkles")
+                    }
+                }
+
+                ForEach(orderedGroups, id: \.self) { muscleGroup in
+                    Section {
+                        ForEach(groupedExercises[muscleGroup] ?? []) { exercise in
+                            exerciseRow(exercise)
                         }
                     } header: {
                         if let group = MuscleGroup(rawValue: muscleGroup) {
@@ -713,16 +829,54 @@ struct ExercisePickerView: View {
             .sheet(isPresented: $showingExerciseForm) {
                 ExerciseFormView(onExerciseCreated: { newExercise in
                     // Auto-select the newly created exercise
-                    let entry = WorkoutExerciseEntry(
+                    insert(WorkoutExerciseEntry(
                         exerciseID: newExercise.id,
                         exerciseName: newExercise.name,
                         isUnilateral: newExercise.tags.contains(ExerciseTag.unilateral)
-                    )
-                    selectedExercises.append(entry)
+                    ))
                     HapticManager.shared.trigger(.success)
                 })
             }
+            .task {
+                loadSuggestions()
+            }
         }
+    }
+
+    private func exerciseRow(_ exercise: Exercise) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                addExercise(exercise)
+            }
+        } label: {
+            HStack {
+                Text(exercise.name)
+                Spacer()
+                if isSelected(exercise) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.accent)
+                        .symbolRenderingMode(.hierarchical)
+                }
+            }
+        }
+    }
+
+    /// Works out section order and suggestions once, from the workout as it was when opened
+    private func loadSuggestions() {
+        guard sectionOrder.isEmpty else { return }
+        let active = allExercises.filter { !$0.isArchived }
+        sectionOrder = WorkoutSuggestionService.muscleGroupOrder(
+            for: selectedExercises,
+            allGroups: Array(Set(active.map(\.muscleGroup))),
+            exercises: allExercises
+        )
+        let workouts = (try? modelContext.fetch(FetchDescriptor<WorkoutEntry>())) ?? []
+        suggestions = WorkoutSuggestionService.pickerSuggestions(
+            for: selectedExercises,
+            routine: routine,
+            exercises: allExercises,
+            workouts: workouts
+        )
     }
 
     private func isSelected(_ exercise: Exercise) -> Bool {
@@ -731,18 +885,31 @@ struct ExercisePickerView: View {
 
     private func addExercise(_ exercise: Exercise) {
         HapticManager.shared.trigger(.selection)
-        if isSelected(exercise) {
-            // Remove if already selected
-            selectedExercises.removeAll { $0.exerciseID == exercise.id }
+        if let index = selectedExercises.firstIndex(where: { $0.exerciseID == exercise.id }) {
+            // Deselect. Removing an existing exercise above the anchor shifts it up by one.
+            let removed = selectedExercises.remove(at: index)
+            if addedEntryIDs.contains(removed.id) {
+                addedEntryIDs.removeAll { $0 == removed.id }
+            } else if let anchor = insertionAnchor, index < anchor {
+                insertionAnchor = anchor - 1
+            }
         } else {
-            // Add new exercise
-            let entry = WorkoutExerciseEntry(
+            insert(WorkoutExerciseEntry(
                 exerciseID: exercise.id,
                 exerciseName: exercise.name,
                 isUnilateral: exercise.tags.contains(ExerciseTag.unilateral)
-            )
-            selectedExercises.append(entry)
+            ))
         }
+    }
+
+    /// Inserts after the last exercise with logged sets (top if none), keeping
+    /// multiple picks from this session in the order they were tapped.
+    private func insert(_ entry: WorkoutExerciseEntry) {
+        let anchor = insertionAnchor ?? WorkoutSuggestionService.nextExerciseIndex(in: selectedExercises)
+        insertionAnchor = anchor
+        let index = min(anchor + addedEntryIDs.count, selectedExercises.count)
+        selectedExercises.insert(entry, at: index)
+        addedEntryIDs.append(entry.id)
     }
 }
 

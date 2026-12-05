@@ -4,6 +4,27 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Smart Workout Suggestions] - 2026-12-05
+
+**Added:**
+- **Routine Suggestions Banner** at the top of workouts started from a routine
+  - Suggests exercises not in the routine that you've logged in at least 2 of its last 5 sessions (within 8 weeks), e.g. "Calf Raise · 4 of last 5"
+  - Tap to add to the workout where you usually do it (never before what's already logged)
+  - Hold → "Add to Workout & Routine" to add it to the routine permanently, in its usual position
+  - "Not done lately" flags routine exercises not logged in 3+ sessions since the routine was last edited, with an option to remove them from the routine
+  - Collapsed to a single summary row by default; tap to expand, × to hide for the workout
+- **Suggested Section** at the top of Add Exercise
+  - This routine's suggestions, then the exercises you do most in the workout's muscle groups (last 90 days)
+  - Hidden while searching
+
+**Changed:**
+- **Exercise Insert Position:** added exercises now go straight after the last exercise with sets logged (top of the list if nothing is logged yet), instead of always at the bottom
+  - Several exercises picked at once keep the order they were tapped
+- **Exercise Picker Order:** muscle groups in the current workout are listed first (e.g. Legs on leg day)
+
+**Fixed:**
+- Flow layouts (tags, chips) briefly wrapping every item onto its own line during animations
+
 ### [App Review Fixes] - 2026-12-05
 
 **Added:**

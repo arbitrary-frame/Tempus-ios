@@ -76,6 +76,7 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Utilities/SaveErrorAlert.swift` - `.saveErrorAlert(message:)`, `ModelContext.saveOrRollback()`, `WidgetRefresher`
 - `Tempus/Utilities/ExerciseTagConstants.swift` - Predefined exercise tags (`ExerciseTag.unilateral`)
 - `Tempus/Services/AnalyticsService.swift` - Analytics calculations (PRs, 1RM, streaks, goals) - always keyed by exercise **ID**, never name
+- `Tempus/Services/WorkoutSuggestionService.swift` - History-based suggestions: insert position, routine suggestions/skipped exercises, picker ordering. Only exercises with logged weight/reps count as "done"; thresholds are constants at the top
 
 ### Core Views
 - `Tempus/Views/Workouts/WorkoutsListView.swift` - Main landing page with weekly stats
