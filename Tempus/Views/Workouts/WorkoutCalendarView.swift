@@ -12,8 +12,7 @@ struct WorkoutCalendarView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
     @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
-    @Query(sort: \Exercise.name) private var allExercises: [Exercise]
-    @AppGroupStorage("weeklyWorkoutGoal") private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
 
     @State private var selectedMonth: Date = Date()
     @State private var selectedWeek: Date = Date() // Start of selected week
@@ -301,10 +300,10 @@ struct WorkoutCalendarView: View {
             }
             .fullScreenCover(item: $workoutToLog) { workout in
                 if let routine = workout.routine {
-                    WorkoutLoggingView(date: workout.date, routine: routine, allExercises: allExercises)
+                    WorkoutLoggingView(date: workout.date, routine: routine)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
-                    WorkoutLoggingView(date: workout.date, allExercises: allExercises)
+                    WorkoutLoggingView(date: workout.date)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }

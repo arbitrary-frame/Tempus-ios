@@ -13,7 +13,6 @@ struct WorkoutsListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
     @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
-    @Query(sort: \Exercise.name) private var allExercises: [Exercise]
 
     @Binding var showWorkoutLoggerFromOnboarding: Bool
     @State private var showingWorkoutLogging = false
@@ -21,8 +20,11 @@ struct WorkoutsListView: View {
     @State private var showingRoutinePicker = false
     @State private var routineToStart: WorkoutRoutine?
     @State private var showingCalendar = false
+    @State private var pendingDraft: WorkoutDraft?
+    @State private var resumedDraft: ResumedDraft?
+    @State private var saveErrorMessage: String?
     @AppStorage("userName") private var userName: String = ""
-    @AppGroupStorage("weeklyWorkoutGoal") private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
     @State private var currentGreeting: String = "Workouts"
 
     // Week navigation state
@@ -64,59 +66,9 @@ struct WorkoutsListView: View {
         }
     }
 
-    // Current streak calculation (uses all workouts, not just displayed week)
+    // Current streak (uses all workouts, not just displayed week)
     private var currentStreak: Int {
-        guard weeklyWorkoutGoal > 0 else { return 0 }
-
-        let calendar = Calendar.current
-        let now = Date()
-        var streak = 0
-        var currentWeekDate = now
-        var isCurrentWeek = true
-
-        // Group workouts by week
-        var workoutsByWeek: [Date: Int] = [:]
-        for workout in workouts {
-            guard let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: workout.workoutDate)) else {
-                continue
-            }
-            workoutsByWeek[weekStart, default: 0] += 1
-        }
-
-        // Get current week start for comparison
-        guard let currentWeekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)) else {
-            return 0
-        }
-
-        // Count backwards from current week
-        while true {
-            guard let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: currentWeekDate)) else {
-                break
-            }
-
-            let workoutsThisWeek = workoutsByWeek[weekStart] ?? 0
-
-            if workoutsThisWeek >= weeklyWorkoutGoal {
-                streak += 1
-                guard let previousWeek = calendar.date(byAdding: .weekOfYear, value: -1, to: currentWeekDate) else {
-                    break
-                }
-                currentWeekDate = previousWeek
-                isCurrentWeek = false
-            } else {
-                if isCurrentWeek && weekStart == currentWeekStart {
-                    guard let previousWeek = calendar.date(byAdding: .weekOfYear, value: -1, to: currentWeekDate) else {
-                        break
-                    }
-                    currentWeekDate = previousWeek
-                    isCurrentWeek = false
-                } else {
-                    break
-                }
-            }
-        }
-
-        return streak
+        AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
     }
 
     var body: some View {
@@ -187,21 +139,46 @@ struct WorkoutsListView: View {
                 }
             }
             .fullScreenCover(isPresented: $showingWorkoutLogging) {
-                WorkoutLoggingView(allExercises: allExercises)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                WorkoutLoggingView()
             }
             .fullScreenCover(item: $selectedWorkout) { workout in
                 WorkoutEditView(workout: workout)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             .fullScreenCover(item: $routineToStart) { routine in
-                WorkoutLoggingView(routine: routine, allExercises: allExercises)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                WorkoutLoggingView(routine: routine)
+            }
+            .fullScreenCover(item: $resumedDraft) { resumed in
+                WorkoutLoggingView(
+                    date: resumed.draft.date,
+                    routine: routines.first { $0.id == resumed.draft.routineID },
+                    draft: resumed.draft
+                )
+            }
+            .alert(
+                "Resume Unfinished Workout?",
+                isPresented: Binding(get: { pendingDraft != nil }, set: { if !$0 { pendingDraft = nil } }),
+                presenting: pendingDraft
+            ) { draft in
+                Button("Resume") {
+                    resumedDraft = ResumedDraft(draft: draft)
+                }
+                Button("Discard", role: .destructive) {
+                    WorkoutDraft.clear()
+                }
+            } message: { draft in
+                Text("\(draft.name) wasn't saved before Tempus closed.")
+            }
+            .saveErrorAlert(message: $saveErrorMessage)
+            .task {
+                // Offer to restore a workout that was in progress when the app was closed
+                if let draft = WorkoutDraft.load(), !draft.exercises.isEmpty {
+                    pendingDraft = draft
+                }
             }
             .sheet(isPresented: $showingCalendar) {
                 WorkoutCalendarView()
             }
-            .onChange(of: showWorkoutLoggerFromOnboarding) { _, newValue in
+            .onChange(of: showWorkoutLoggerFromOnboarding, initial: true) { _, newValue in
                 if newValue {
                     showingWorkoutLogging = true
                     showWorkoutLoggerFromOnboarding = false
@@ -219,10 +196,12 @@ struct WorkoutsListView: View {
         do {
             try modelContext.save()
         } catch {
-            print("❌ Failed to save after deletion: \(error)")
+            modelContext.rollback()
+            saveErrorMessage = error.localizedDescription
+            return
         }
 
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetRefresher.reloadAll()
     }
 
     private func updateGreeting() {
@@ -652,7 +631,7 @@ struct WorkoutStatsCard: View {
     let totalWeight: Double
     let exercisesAbsoluteChange: Int?
     let weightChangePercentage: Double?
-    @AppGroupStorage("weeklyWorkoutGoal") private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
 
     var formattedWeight: String {
         let kg = Int(totalWeight)
@@ -963,4 +942,10 @@ private func formatWeightChange(_ change: Int) -> String {
 #Preview {
     WorkoutsListView(showWorkoutLoggerFromOnboarding: .constant(false))
         .modelContainer(for: [Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
+}
+
+/// Identifiable wrapper so a resumed draft can drive a full-screen cover
+struct ResumedDraft: Identifiable {
+    let id = UUID()
+    let draft: WorkoutDraft
 }

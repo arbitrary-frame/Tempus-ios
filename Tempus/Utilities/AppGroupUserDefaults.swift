@@ -4,109 +4,54 @@
 //
 //  Created by Ronak Pattani on 01/10/2025.
 //
+//  Shared between the app and widget targets.
+//
 
-import SwiftUI
-import Combine
+import Foundation
 
-/// Shared UserDefaults for App Group to share data between app and widgets
-/// Uses conditional App Group based on build configuration
-extension UserDefaults {
-    static let shared: UserDefaults = {
-        #if DEVELOPMENT
-        let appGroupIdentifier = "group.tempus.dev"
-        #else
-        let appGroupIdentifier = "group.tempus.prod"
-        #endif
+/// App Group configuration shared by the app and widget extension.
+/// Dev and production builds use separate App Groups and databases.
+enum AppGroup {
+    #if DEVELOPMENT
+    static let identifier = "group.tempus.dev"
+    static let databaseName = "dev-database.store"
+    #else
+    static let identifier = "group.tempus.prod"
+    static let databaseName = "production-database.store"
+    #endif
 
-        guard let userDefaults = UserDefaults(suiteName: appGroupIdentifier) else {
-            fatalError("Failed to create UserDefaults for App Group: \(appGroupIdentifier)")
-        }
-        return userDefaults
-    }()
+    /// The App Group container directory, or nil if the entitlement is missing
+    static var containerURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
+    }
+
+    /// Location of the shared SwiftData store
+    static var databaseURL: URL? {
+        containerURL?.appendingPathComponent(databaseName)
+    }
 }
 
-/// Custom property wrapper for App Group UserDefaults
-@propertyWrapper
-struct AppGroupStorage<Value>: DynamicProperty {
-    @ObservedObject private var storage: Storage<Value>
+/// Keys for settings stored in the shared App Group UserDefaults
+enum SharedDefaultsKey {
+    static let weeklyWorkoutGoal = "weeklyWorkoutGoal"
+}
 
-    var wrappedValue: Value {
-        get { storage.value }
-        nonmutating set { storage.value = newValue }
+extension UserDefaults {
+    /// UserDefaults shared between the app and widgets.
+    /// Use with `@AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared)` in views.
+    static let shared: UserDefaults = UserDefaults(suiteName: AppGroup.identifier) ?? .standard
+
+    /// The user's weekly workout goal (defaults to 3)
+    var weeklyWorkoutGoal: Int {
+        let value = integer(forKey: SharedDefaultsKey.weeklyWorkoutGoal)
+        return value > 0 ? value : 3
     }
+}
 
-    var projectedValue: Binding<Value> {
-        Binding(
-            get: { wrappedValue },
-            set: { wrappedValue = $0 }
-        )
-    }
-
-    init(wrappedValue: Value, _ key: String) where Value == Int {
-        storage = Storage(key: key, defaultValue: wrappedValue)
-    }
-
-    init(wrappedValue: Value, _ key: String) where Value == String {
-        storage = Storage(key: key, defaultValue: wrappedValue)
-    }
-
-    init(wrappedValue: Value, _ key: String) where Value == Bool {
-        storage = Storage(key: key, defaultValue: wrappedValue)
-    }
-
-    private class Storage<T>: ObservableObject {
-        private let key: String
-        private let defaultValue: T
-        private var cancellable: AnyCancellable?
-
-        @Published var value: T {
-            didSet {
-                setValue(value)
-            }
-        }
-
-        init(key: String, defaultValue: T) {
-            self.key = key
-            self.defaultValue = defaultValue
-            // Initialize value with default first, then load from UserDefaults
-            self.value = defaultValue
-            // Now load the actual value
-            self.value = Self.getValue(key: key, defaultValue: defaultValue)
-
-            // Listen for changes from other instances
-            cancellable = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-                .sink { [weak self] _ in
-                    guard let self = self else { return }
-                    let newValue = Self.getValue(key: self.key, defaultValue: self.defaultValue)
-                    if self.value as? Int != newValue as? Int ||
-                       self.value as? String != newValue as? String ||
-                       self.value as? Bool != newValue as? Bool {
-                        DispatchQueue.main.async {
-                            self.value = newValue
-                        }
-                    }
-                }
-        }
-
-        private static func getValue(key: String, defaultValue: T) -> T {
-            if let intValue = UserDefaults.shared.value(forKey: key) as? Int, T.self == Int.self {
-                return intValue as! T
-            } else if let stringValue = UserDefaults.shared.string(forKey: key) as? T {
-                return stringValue
-            } else if let boolValue = UserDefaults.shared.value(forKey: key) as? Bool, T.self == Bool.self {
-                return boolValue as! T
-            }
-            return defaultValue
-        }
-
-        private func setValue(_ value: T) {
-            if let intValue = value as? Int {
-                UserDefaults.shared.set(intValue, forKey: key)
-            } else if let stringValue = value as? String {
-                UserDefaults.shared.set(stringValue, forKey: key)
-            } else if let boolValue = value as? Bool {
-                UserDefaults.shared.set(boolValue, forKey: key)
-            }
-        }
+extension Calendar {
+    /// Start of the week containing `date`, respecting the calendar's first weekday
+    func startOfWeek(for date: Date) -> Date {
+        let components = dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+        return self.date(from: components) ?? startOfDay(for: date)
     }
 }

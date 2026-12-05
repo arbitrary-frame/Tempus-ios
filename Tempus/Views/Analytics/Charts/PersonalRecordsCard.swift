@@ -13,28 +13,7 @@ struct PersonalRecordsCard: View {
     @State private var showingAllPRs = false
 
     private var allPRs: [ExercisePRGroup] {
-        // Get all unique exercises from workouts
-        let exerciseNames = Set(workouts.flatMap { workout in
-            workout.exercisesData.map { $0.exerciseName }
-        })
-
-        // For each exercise, get PRs
-        var prGroups: [ExercisePRGroup] = []
-        for exerciseName in exerciseNames {
-            let prs = AnalyticsService.detectPersonalRecords(for: exerciseName, in: workouts)
-            if let latestPR = prs.sorted(by: { $0.date > $1.date }).first {
-                // Get muscle group from exercise library
-                let muscleGroup = exercises.first { $0.name == exerciseName }?.muscleGroup ?? "Unknown"
-                prGroups.append(ExercisePRGroup(
-                    exerciseName: exerciseName,
-                    muscleGroup: muscleGroup,
-                    latestPR: latestPR,
-                    totalPRs: prs.count
-                ))
-            }
-        }
-
-        return prGroups.sorted { $0.latestPR.date > $1.latestPR.date }
+        AnalyticsService.personalRecordGroups(workouts: workouts, exercises: exercises)
     }
 
     private var recentPRs: [ExercisePRGroup] {
@@ -89,7 +68,7 @@ struct PersonalRecordsCard: View {
                 } else {
                     // Recent PRs list (non-tappable, just display)
                     VStack(spacing: 12) {
-                        ForEach(recentPRs, id: \.exerciseName) { prGroup in
+                        ForEach(recentPRs) { prGroup in
                             PRRow(prGroup: prGroup)
                         }
                     }
@@ -115,13 +94,6 @@ struct PersonalRecordsCard: View {
             PersonalRecordsListView(workouts: workouts, exercises: exercises)
         }
     }
-}
-
-struct ExercisePRGroup {
-    let exerciseName: String
-    let muscleGroup: String
-    let latestPR: PersonalRecord
-    let totalPRs: Int
 }
 
 struct PRRow: View {

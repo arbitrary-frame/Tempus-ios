@@ -9,7 +9,6 @@ import SwiftUI
 import SwiftData
 
 struct ContentView: View {
-    @EnvironmentObject var themeManager: ThemeManager
     @Binding var selectedTab: Int
     @Binding var postOnboardingAction: PostOnboardingAction
     @State private var showPresetBrowser = false
@@ -47,7 +46,6 @@ struct ContentView: View {
                 }
                 .tag(4)
         }
-        .preferredColorScheme(themeManager.colorScheme)
         .onAppear {
             handlePostOnboardingAction()
         }
@@ -56,17 +54,15 @@ struct ContentView: View {
     private func handlePostOnboardingAction() {
         switch postOnboardingAction {
         case .browsePresets:
-            selectedTab = 2 // Exercises tab
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                showPresetBrowser = true
-                postOnboardingAction = .none
-            }
+            // The Exercises tab presents the browser when it appears
+            selectedTab = 2
+            showPresetBrowser = true
+            postOnboardingAction = .none
         case .createWorkout:
-            selectedTab = 0 // Workouts tab
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                showWorkoutLogger = true
-                postOnboardingAction = .none
-            }
+            // The Workouts tab presents the logger when it appears
+            selectedTab = 0
+            showWorkoutLogger = true
+            postOnboardingAction = .none
         case .none:
             break
         }
@@ -75,6 +71,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView(selectedTab: .constant(0), postOnboardingAction: .constant(.none))
-        .environmentObject(ThemeManager())
         .modelContainer(for: [Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
 }

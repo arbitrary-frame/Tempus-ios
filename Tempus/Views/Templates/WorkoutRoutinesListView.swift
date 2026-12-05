@@ -12,8 +12,7 @@ struct WorkoutRoutinesListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
-    @Query(sort: \Exercise.name) private var allExercises: [Exercise]
-    @AppGroupStorage("weeklyWorkoutGoal") private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
     @State private var showingCreateForm = false
     @State private var showingPresetBrowser = false
     @State private var selectedRoutine: WorkoutRoutine?
@@ -22,7 +21,7 @@ struct WorkoutRoutinesListView: View {
     @State private var showingDeleteConfirmation = false
 
     private var currentStreak: Int {
-        AnalyticsHelper.calculateCurrentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
+        AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
     }
 
     var body: some View {
@@ -138,16 +137,16 @@ struct WorkoutRoutinesListView: View {
                 }
             }
             .sheet(isPresented: $showingCreateForm) {
-                WorkoutRoutineFormView(allExercises: allExercises)
+                WorkoutRoutineFormView()
             }
             .sheet(isPresented: $showingPresetBrowser) {
                 PresetRoutinesBrowserView()
             }
             .sheet(item: $selectedRoutine) { routine in
-                WorkoutRoutineFormView(routine: routine, allExercises: allExercises)
+                WorkoutRoutineFormView(routine: routine)
             }
             .fullScreenCover(item: $routineToStart) { routine in
-                WorkoutLoggingView(routine: routine, allExercises: allExercises)
+                WorkoutLoggingView(routine: routine)
             }
             .alert("Delete this routine?", isPresented: $showingDeleteConfirmation) {
                 Button("Delete", role: .destructive) {

@@ -13,6 +13,8 @@ struct WorkoutRoutineFormView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Exercise.name) private var allExercises: [Exercise]
 
+    @State private var deleteOnDisappear = false
+    @State private var saveErrorMessage: String?
     @State private var name: String
     @State private var routineDescription: String
     @State private var emoji: String
@@ -23,7 +25,7 @@ struct WorkoutRoutineFormView: View {
     let isEditing: Bool
     let routineToEdit: WorkoutRoutine?
 
-    init(routine: WorkoutRoutine? = nil, allExercises: [Exercise] = []) {
+    init(routine: WorkoutRoutine? = nil) {
         self.isEditing = routine != nil
         self.routineToEdit = routine
 
@@ -32,19 +34,7 @@ struct WorkoutRoutineFormView: View {
             _routineDescription = State(initialValue: routine.routineDescription ?? "")
             _emoji = State(initialValue: routine.emoji ?? "")
 
-            // Use exerciseIDs for order if available (preserves user's order)
-            // Otherwise fall back to exercises relationship (backward compatibility)
-            let orderedExercises: [Exercise]
-            if !routine.exerciseIDs.isEmpty {
-                // Reconstruct exercise array in the order specified by exerciseIDs
-                orderedExercises = routine.exerciseIDs.compactMap { id in
-                    allExercises.first { $0.id == id }
-                }
-            } else {
-                // Fallback for routines created before exerciseIDs field existed
-                orderedExercises = routine.exercises
-            }
-            _selectedExercises = State(initialValue: orderedExercises)
+            _selectedExercises = State(initialValue: routine.orderedExercises)
         } else {
             _name = State(initialValue: "")
             _routineDescription = State(initialValue: "")
@@ -147,6 +137,8 @@ struct WorkoutRoutineFormView: View {
             } message: {
                 Text("This action cannot be undone. The exercises in this routine will not be affected.")
             }
+            .saveErrorAlert(message: $saveErrorMessage)
+            .onDisappear(perform: deleteRoutineIfRequested)
         }
     }
 
@@ -169,9 +161,7 @@ struct WorkoutRoutineFormView: View {
             routine.name = trimmedName
             routine.routineDescription = routineDescription.isEmpty ? nil : routineDescription
             routine.emoji = trimmedEmoji.isEmpty ? nil : trimmedEmoji
-            routine.exercises = selectedExercises
-            routine.exerciseIDs = selectedExercises.map { $0.id }  // Save ordered IDs
-            routine.updatedAt = Date()
+            routine.setExercises(selectedExercises)
         } else {
             // Create new routine
             let newRoutine = WorkoutRoutine(
@@ -180,26 +170,31 @@ struct WorkoutRoutineFormView: View {
                 emoji: trimmedEmoji.isEmpty ? nil : trimmedEmoji,
                 exercises: selectedExercises
             )
-            newRoutine.exerciseIDs = selectedExercises.map { $0.id }  // Save ordered IDs
             modelContext.insert(newRoutine)
         }
 
-        HapticManager.shared.trigger(.success)
-        dismiss()
+        do {
+            try modelContext.save()
+            HapticManager.shared.trigger(.success)
+            dismiss()
+        } catch {
+            modelContext.rollback()
+            saveErrorMessage = error.localizedDescription
+            HapticManager.shared.trigger(.error)
+        }
     }
 
     private func confirmDelete() {
-        guard let routine = routineToEdit else { return }
         HapticManager.shared.trigger(.warning)
-
-        // Dismiss first to avoid crash
+        // Deleted in onDisappear, once the sheet is no longer displaying the routine
+        deleteOnDisappear = true
         dismiss()
+    }
 
-        // Delay deletion slightly to allow sheet to dismiss
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            modelContext.delete(routine)
-            try? modelContext.save()
-        }
+    private func deleteRoutineIfRequested() {
+        guard deleteOnDisappear, let routine = routineToEdit else { return }
+        modelContext.delete(routine)
+        try? modelContext.save()
     }
 }
 
