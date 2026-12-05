@@ -26,6 +26,24 @@ struct RoutineSuggestion: Identifiable, Equatable {
     }
 }
 
+/// How a logged workout differs from the routine it was started from
+struct RoutineChanges: Equatable {
+    /// Exercise IDs in the order they were logged: the routine's new contents if updated
+    let loggedOrder: [UUID]
+    let addedNames: [String]
+    let removedNames: [String]
+    let isReordered: Bool
+
+    /// e.g. "Add: Calf Raise\nRemove: Leg Extension\nNew exercise order"
+    var summary: String {
+        var lines: [String] = []
+        if !addedNames.isEmpty { lines.append("Add: \(addedNames.joined(separator: ", "))") }
+        if !removedNames.isEmpty { lines.append("Remove: \(removedNames.joined(separator: ", "))") }
+        if isReordered { lines.append("New exercise order") }
+        return lines.joined(separator: "\n")
+    }
+}
+
 enum WorkoutSuggestionService {
 
     // MARK: - Tuning
@@ -230,6 +248,34 @@ enum WorkoutSuggestionService {
             .forEach { append($0.key) }
 
         return result
+    }
+
+    // MARK: - Routine Changes
+
+    /// Compares the exercises actually logged (weight or reps entered) with the routine.
+    /// Returns nil if they match, or if nothing was logged.
+    static func routineChanges(
+        for routine: WorkoutRoutine,
+        entries: [WorkoutExerciseEntry]
+    ) -> RoutineChanges? {
+        var seen = Set<UUID>()
+        let logged = entries.filter { $0.hasLoggedData && seen.insert($0.exerciseID).inserted }
+        guard !logged.isEmpty else { return nil }
+
+        let loggedIDs = logged.map(\.exerciseID)
+        let routineExercises = routine.orderedExercises
+        let routineIDs = routineExercises.map(\.id)
+
+        let added = logged.filter { !routineIDs.contains($0.exerciseID) }.map(\.exerciseName)
+        let removed = routineExercises.filter { !loggedIDs.contains($0.id) }.map(\.name)
+
+        // Order changed if exercises in both lists appear in a different relative order
+        let commonInLoggedOrder = loggedIDs.filter { routineIDs.contains($0) }
+        let commonInRoutineOrder = routineIDs.filter { loggedIDs.contains($0) }
+        let isReordered = commonInLoggedOrder != commonInRoutineOrder
+
+        guard !added.isEmpty || !removed.isEmpty || isReordered else { return nil }
+        return RoutineChanges(loggedOrder: loggedIDs, addedNames: added, removedNames: removed, isReordered: isReordered)
     }
 
     // MARK: - Helpers
