@@ -28,6 +28,8 @@ struct WorkoutLoggingView: View {
     @State private var addedSuggestions: [RoutineSuggestion] = []
     @State private var skippedSuggestions: [RoutineSuggestion] = []
     @State private var showingRoutineSuggestions = true
+    /// Set when saving a routine workout that differs from its routine
+    @State private var pendingRoutineChanges: RoutineChanges?
     @FocusState private var focusedField: Bool
 
     // Track if name was from routine to auto-update it
@@ -240,9 +242,27 @@ struct WorkoutLoggingView: View {
 
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        saveWorkout()
+                        requestSave()
                     }
                     .disabled(workoutExercises.isEmpty || workoutName.isEmpty)
+                    .alert(
+                        "Update \(sourceRoutine?.name ?? "Routine")?",
+                        isPresented: Binding(
+                            get: { pendingRoutineChanges != nil },
+                            set: { if !$0 { pendingRoutineChanges = nil } }
+                        ),
+                        presenting: pendingRoutineChanges
+                    ) { changes in
+                        Button("Update Routine") {
+                            saveWorkout(updatingRoutineWith: changes)
+                        }
+                        Button("Save Workout Only") {
+                            saveWorkout()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { changes in
+                        Text("This workout differs from the routine:\n\n\(changes.summary)\n\nUpdate the routine to match what you did?")
+                    }
                 }
             }
             .sheet(isPresented: $showingExercisePicker) {
@@ -394,7 +414,23 @@ struct WorkoutLoggingView: View {
         }
     }
 
-    private func saveWorkout() {
+    /// For routine workouts that differ from the routine, ask whether to update it first
+    private func requestSave() {
+        if let routine = sourceRoutine,
+           let changes = WorkoutSuggestionService.routineChanges(for: routine, entries: workoutExercises) {
+            pendingRoutineChanges = changes
+        } else {
+            saveWorkout()
+        }
+    }
+
+    /// Saves the workout, optionally updating the routine to the logged exercises in one save
+    private func saveWorkout(updatingRoutineWith changes: RoutineChanges? = nil) {
+        if let changes, let routine = sourceRoutine {
+            let library = Dictionary(allExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            routine.setExercises(changes.loggedOrder.compactMap { library[$0] })
+        }
+
         let workout = WorkoutEntry(
             name: workoutName,
             date: workoutDate,
