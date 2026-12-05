@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 import WidgetKit
 
 extension View {
@@ -22,6 +23,21 @@ extension View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Your changes have not been saved. Please try again.\n\n\(message.wrappedValue ?? "")")
+        }
+    }
+}
+
+extension ModelContext {
+    /// Saves pending changes. On failure, rolls back so the in-memory state matches
+    /// what's on disk, and returns a message to show the user.
+    @discardableResult
+    func saveOrRollback() -> String? {
+        do {
+            try save()
+            return nil
+        } catch {
+            rollback()
+            return error.localizedDescription
         }
     }
 }

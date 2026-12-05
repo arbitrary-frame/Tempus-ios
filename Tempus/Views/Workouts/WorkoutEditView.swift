@@ -300,7 +300,7 @@ struct WorkoutEditView: View {
     private func deleteWorkoutIfRequested() {
         guard deleteOnDisappear else { return }
         modelContext.delete(workout)
-        try? modelContext.save()
+        modelContext.saveOrRollback()
         WidgetRefresher.reloadAll()
     }
 }

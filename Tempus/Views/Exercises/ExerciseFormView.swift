@@ -411,7 +411,7 @@ struct ExerciseFormView: View {
     private func deleteExerciseIfRequested() {
         guard deleteOnDisappear, let exercise = exerciseToEdit else { return }
         modelContext.delete(exercise)
-        try? modelContext.save()
+        modelContext.saveOrRollback()
     }
 
     private func confirmArchive() {

@@ -7,7 +7,6 @@
 
 import SwiftUI
 import SwiftData
-import WidgetKit
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
@@ -51,6 +50,9 @@ struct SettingsView: View {
                         ForEach(1...7, id: \.self) { number in
                             Text("\(number) workout\(number == 1 ? "" : "s")").tag(number)
                         }
+                    }
+                    .onChange(of: weeklyWorkoutGoal) {
+                        WidgetRefresher.reloadAll()
                     }
                 } header: {
                     Text("Goals")
@@ -420,7 +422,7 @@ struct SettingsView: View {
         userName = data.userSettings.userName
         weeklyWorkoutGoal = data.userSettings.weeklyWorkoutGoal
 
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetRefresher.reloadAll()
         HapticManager.shared.trigger(.success)
         showingImportSuccess = true
     }
@@ -452,7 +454,7 @@ struct SettingsView: View {
             HapticManager.shared.trigger(.error)
             return
         }
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetRefresher.reloadAll()
 
         // Reset user preferences (but keep theme preference)
         userName = ""

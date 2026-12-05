@@ -194,7 +194,7 @@ struct WorkoutRoutineFormView: View {
     private func deleteRoutineIfRequested() {
         guard deleteOnDisappear, let routine = routineToEdit else { return }
         modelContext.delete(routine)
-        try? modelContext.save()
+        modelContext.saveOrRollback()
     }
 }
 

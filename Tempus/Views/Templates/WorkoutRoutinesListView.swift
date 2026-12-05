@@ -13,6 +13,7 @@ struct WorkoutRoutinesListView: View {
     @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
+    @State private var saveErrorMessage: String?
     @State private var showingCreateForm = false
     @State private var showingPresetBrowser = false
     @State private var selectedRoutine: WorkoutRoutine?
@@ -113,6 +114,7 @@ struct WorkoutRoutinesListView: View {
                 }
             }
             .navigationTitle("Routines")
+            .saveErrorAlert(message: $saveErrorMessage)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
@@ -164,7 +166,11 @@ struct WorkoutRoutinesListView: View {
     private func confirmDelete() {
         guard let routine = routineToDelete else { return }
         modelContext.delete(routine)
-        try? modelContext.save()
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
+        }
         HapticManager.shared.trigger(.success)
         routineToDelete = nil
     }

@@ -12,6 +12,7 @@ struct ArchivedExercisesView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Exercise.name) private var allExercises: [Exercise]
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
+    @State private var saveErrorMessage: String?
     @State private var searchText = ""
     @State private var exerciseToRestore: Exercise?
     @State private var showingRestoreConfirmation = false
@@ -40,7 +41,11 @@ struct ArchivedExercisesView: View {
     private func restoreExercise(_ exercise: Exercise) {
         exercise.isArchived = false
         exercise.updatedAt = Date()
-        try? modelContext.save()
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
+        }
         HapticManager.shared.trigger(.success)
     }
 
@@ -58,7 +63,11 @@ struct ArchivedExercisesView: View {
     private func confirmDelete() {
         guard let exercise = exerciseToDelete else { return }
         modelContext.delete(exercise)
-        try? modelContext.save()
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
+        }
         HapticManager.shared.trigger(.success)
         exerciseToDelete = nil
     }
@@ -110,6 +119,7 @@ struct ArchivedExercisesView: View {
             }
         }
         .navigationTitle("Archived Exercises")
+        .saveErrorAlert(message: $saveErrorMessage)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Search archived exercises")
         .alert("Restore this exercise?", isPresented: $showingRestoreConfirmation) {

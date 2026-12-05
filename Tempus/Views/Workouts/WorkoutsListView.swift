@@ -7,7 +7,6 @@
 
 import SwiftUI
 import SwiftData
-import WidgetKit
 
 struct WorkoutsListView: View {
     @Environment(\.modelContext) private var modelContext

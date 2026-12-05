@@ -14,6 +14,7 @@ struct SaveWorkoutAsTemplateView: View {
     @Query private var allExercises: [Exercise]
 
     let workoutExercises: [WorkoutExerciseEntry]
+    @State private var saveErrorMessage: String?
     @State private var routineName: String
     @State private var routineDescription: String = ""
     @State private var emoji: String = ""
@@ -61,6 +62,7 @@ struct SaveWorkoutAsTemplateView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Save as Routine")
+            .saveErrorAlert(message: $saveErrorMessage)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -95,6 +97,11 @@ struct SaveWorkoutAsTemplateView: View {
         )
 
         modelContext.insert(routine)
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
+        }
         HapticManager.shared.trigger(.success)
         dismiss()
     }
