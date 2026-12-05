@@ -40,16 +40,45 @@ struct RoutineSuggestionsBanner: View {
             : "\(count) suggestion\(count == 1 ? "" : "s") from recent \(routineName) sessions"
     }
 
+    /// Subtitle under the title. Always one line so the header never changes height
+    /// (a changing header height mid-animation was a source of jitter).
+    private var subtitle: String {
+        if !isExpanded { return summary }
+        return added.isEmpty ? "Tap an exercise for options" : "Tap to add · Hold for more options"
+    }
+
+    /// Returned as separate List rows so expanding/collapsing uses the List's own
+    /// row insertion animation, rather than resizing a single row.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        Group {
             header
 
             if isExpanded {
-                expandedContent
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                if !added.isEmpty {
+                    FlowLayout(spacing: 8) {
+                        ForEach(added) { suggestion in
+                            addedChip(suggestion)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                if !skipped.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Not done lately")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+
+                        FlowLayout(spacing: 8) {
+                            ForEach(skipped) { suggestion in
+                                skippedChip(suggestion)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
             }
         }
-        .padding(.vertical, 2)
     }
 
     /// Compact summary row. Tap to expand or collapse.
@@ -57,7 +86,7 @@ struct RoutineSuggestionsBanner: View {
         HStack(spacing: 10) {
             Button {
                 HapticManager.shared.trigger(.light)
-                withAnimation(.spring(response: 0.3)) {
+                withAnimation(.snappy) {
                     isExpanded.toggle()
                 }
             } label: {
@@ -71,12 +100,11 @@ struct RoutineSuggestionsBanner: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        if !isExpanded {
-                            Text(summary)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .contentTransition(.opacity)
                     }
 
                     Spacer(minLength: 0)
@@ -99,36 +127,6 @@ struct RoutineSuggestionsBanner: View {
                     .symbolRenderingMode(.hierarchical)
             }
             .buttonStyle(.borderless)
-        }
-    }
-
-    private var expandedContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !added.isEmpty {
-                FlowLayout(spacing: 8) {
-                    ForEach(added) { suggestion in
-                        addedChip(suggestion)
-                    }
-                }
-            }
-
-            if !skipped.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Not done lately")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
-
-                    FlowLayout(spacing: 8) {
-                        ForEach(skipped) { suggestion in
-                            skippedChip(suggestion)
-                        }
-                    }
-                }
-            }
-
-            Text(added.isEmpty ? "Tap for options" : "Tap to add · Hold for more options")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
         }
     }
 

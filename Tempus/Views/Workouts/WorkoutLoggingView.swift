@@ -100,7 +100,6 @@ struct WorkoutLoggingView: View {
                             }
                         )
                     }
-                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
                 // Header Section - Workout Name and Date

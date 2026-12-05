@@ -12,8 +12,11 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // With no width proposed (e.g. during measurement passes in animations), lay out
+        // on a single line rather than wrapping at a tiny default width, which made
+        // the height balloon and then snap back.
         let result = FlowResult(
-            in: proposal.replacingUnspecifiedDimensions().width,
+            in: proposal.width ?? .infinity,
             subviews: subviews,
             spacing: spacing
         )
@@ -39,6 +42,7 @@ struct FlowLayout: Layout {
             var currentX: CGFloat = 0
             var currentY: CGFloat = 0
             var lineHeight: CGFloat = 0
+            var widestLine: CGFloat = 0
 
             for subview in subviews {
                 let size = subview.sizeThatFits(.unspecified)
@@ -52,10 +56,13 @@ struct FlowLayout: Layout {
 
                 frames.append(CGRect(x: currentX, y: currentY, width: size.width, height: size.height))
                 lineHeight = max(lineHeight, size.height)
+                widestLine = max(widestLine, currentX + size.width)
                 currentX += size.width + spacing
             }
 
-            self.size = CGSize(width: maxWidth, height: currentY + lineHeight)
+            // Fill the proposed width when there is one; otherwise report what was used
+            let width = maxWidth.isFinite ? maxWidth : widestLine
+            self.size = CGSize(width: width, height: currentY + lineHeight)
         }
     }
 }
