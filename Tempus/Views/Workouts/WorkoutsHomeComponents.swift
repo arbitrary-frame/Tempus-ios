@@ -1,0 +1,482 @@
+//
+//  WorkoutsHomeComponents.swift
+//  Tempus
+//
+//  Building blocks for the Workouts tab: week header, hero goal card, compact
+//  workout cards and the empty-week state.
+//
+
+import SwiftUI
+
+// MARK: - Week header
+
+/// "This Week" / "Last Week" / "12–18 Oct" with chevrons. Swiping the header or the
+/// hero card also changes week.
+struct WeekHeader: View {
+    let weekStart: Date
+    let weekOffset: Int
+    let onChange: (Int) -> Void
+
+    private static let dayMonth: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "d MMM"
+        return formatter
+    }()
+
+    private static let day: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "d"
+        return formatter
+    }()
+
+    /// "12–18 Oct", or "28 Sep – 4 Oct" across months
+    static func rangeText(for weekStart: Date) -> String {
+        let calendar = Calendar.current
+        let weekEnd = calendar.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
+        if calendar.isDate(weekStart, equalTo: weekEnd, toGranularity: .month) {
+            return "\(day.string(from: weekStart))–\(dayMonth.string(from: weekEnd))"
+        }
+        return "\(dayMonth.string(from: weekStart)) – \(dayMonth.string(from: weekEnd))"
+    }
+
+    private var title: String {
+        switch weekOffset {
+        case 0: "This Week"
+        case -1: "Last Week"
+        default: Self.rangeText(for: weekStart)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            chevron("chevron.left", label: "Previous week", enabled: true) { onChange(weekOffset - 1) }
+
+            Spacer(minLength: Spacing.xs)
+
+            // Tapping the title returns to this week
+            Button {
+                guard weekOffset != 0 else { return }
+                HapticManager.shared.trigger(.light)
+                onChange(0)
+            } label: {
+                VStack(spacing: 0) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                    if weekOffset >= -1 {
+                        Text(Self.rangeText(for: weekStart))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .contentTransition(.numericText(value: Double(weekOffset)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(weekOffset != 0 ? "Returns to this week" : "")
+
+            Spacer(minLength: Spacing.xs)
+
+            chevron("chevron.right", label: "Next week", enabled: weekOffset < 0) { onChange(weekOffset + 1) }
+        }
+    }
+
+    private func chevron(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            HapticManager.shared.trigger(.light)
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(enabled ? Color.accentColor : Color.secondary.opacity(0.3))
+                .frame(width: 44, height: 44)
+                .background(Color.cardBackground, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Hero card
+
+/// Large weekly goal ring alongside the week's volume, sets and exercises
+struct WeekHeroCard: View {
+    let workoutCount: Int
+    let weeklyGoal: Int
+    let volume: Double
+    let volumeChange: Double?
+    let setCount: Int
+    let exerciseCount: Int
+
+    @State private var animatedProgress: Double = 0
+    @State private var showCelebration = false
+    @State private var hasCelebrated = false
+
+    private var progress: Double {
+        guard weeklyGoal > 0 else { return 0 }
+        return min(Double(workoutCount) / Double(weeklyGoal), 1)
+    }
+
+    private var goalMet: Bool { workoutCount >= weeklyGoal && weeklyGoal > 0 }
+
+    var body: some View {
+        HStack(spacing: Spacing.lg) {
+            ring
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                metric(
+                    value: "\(TempusFormat.volume(volume)) kg",
+                    label: "Volume",
+                    icon: "dumbbell.fill",
+                    change: volumeChange
+                )
+                metric(value: "\(setCount)", label: setCount == 1 ? "Set" : "Sets", icon: "square.stack.3d.up.fill")
+                metric(value: "\(exerciseCount)", label: exerciseCount == 1 ? "Exercise" : "Exercises", icon: "list.bullet.clipboard.fill")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .tempusCard(padding: Spacing.lg)
+        .onAppear {
+            withAnimation(.spring(response: 0.8, dampingFraction: 0.8)) { animatedProgress = progress }
+            hasCelebrated = goalMet
+        }
+        .onChange(of: progress) { _, newValue in
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.75)) { animatedProgress = newValue }
+            if goalMet && !hasCelebrated {
+                hasCelebrated = true
+                celebrate()
+            } else if !goalMet {
+                hasCelebrated = false
+            }
+        }
+    }
+
+    private var ring: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.insetBackground, lineWidth: 12)
+
+            Circle()
+                .trim(from: 0, to: animatedProgress)
+                .stroke(
+                    goalMet ? Color.positive : Color.accentColor,
+                    style: StrokeStyle(lineWidth: 12, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+
+            VStack(spacing: 0) {
+                if goalMet {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(.positive)
+                }
+                Text("\(workoutCount)/\(weeklyGoal)")
+                    .font(.metric(.title2))
+                    .contentTransition(.numericText(value: Double(workoutCount)))
+                Text("workouts")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            if showCelebration {
+                ForEach(0..<12, id: \.self) { index in
+                    Circle()
+                        .fill(index.isMultiple(of: 2) ? Color.accentColor : Color.positive)
+                        .frame(width: 5, height: 5)
+                        .modifier(ParticleModifier(index: index))
+                }
+            }
+        }
+        .frame(width: 112, height: 112)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(workoutCount) of \(weeklyGoal) workouts\(goalMet ? ", goal met" : "")")
+    }
+
+    private func metric(value: String, label: String, icon: String, change: Double? = nil) -> some View {
+        HStack(spacing: Spacing.xs) {
+            Image(systemName: icon)
+                .font(.subheadline)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(value)
+                        .font(.metric(.headline))
+                        .contentTransition(.numericText())
+                    if let change, abs(change) >= 1 {
+                        Text(TempusFormat.volumeChange(change))
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(change > 0 ? Color.positive : Color.secondary)
+                            .accessibilityLabel("\(change > 0 ? "up" : "down") \(TempusFormat.volume(abs(change))) kilograms on last week")
+                    }
+                }
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func celebrate() {
+        HapticManager.shared.trigger(.success)
+        showCelebration = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            showCelebration = false
+        }
+    }
+}
+
+// MARK: - Workout card
+
+/// Compact card for one workout: routine tile, name, top lifts, date and volume.
+/// Also used by the calendar's week list.
+struct WorkoutCardView: View {
+    let workout: WorkoutEntry
+    /// Shows a trophy when this workout set a personal record
+    var hasPersonalRecord: Bool = false
+
+    private static let calendar = Calendar.current
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "EEE d MMM"
+        return formatter
+    }()
+
+    /// Older workouts were named "Push Day - 16 Oct 2026"; the date is shown separately
+    static func displayName(_ name: String) -> String {
+        let pattern = #"\s+-\s+\d{1,2}\s+\w{3,9}\s+\d{4}$"#
+        let trimmed = name.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+        return trimmed.isEmpty ? name : trimmed
+    }
+
+    /// "Bench 75×9 · Incline Press 35×9 · +1"
+    static func topLiftSummary(_ exercises: [WorkoutExerciseData], limit: Int = 2) -> String {
+        let lifts = exercises.compactMap { exercise -> String? in
+            guard let top = exercise.allWeightReps
+                .filter({ $0.weight > 0 || $0.reps > 0 })
+                .max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) else { return nil }
+            let value = top.weight > 0 ? "\(TempusFormat.weight(top.weight))×\(top.reps)" : "\(top.reps) reps"
+            return "\(exercise.exerciseName) \(value)"
+        }
+        guard !lifts.isEmpty else { return "No sets logged" }
+        let shown = lifts.prefix(limit).joined(separator: " · ")
+        return lifts.count > limit ? "\(shown) · +\(lifts.count - limit)" : shown
+    }
+
+    private var dateText: String {
+        if Self.calendar.isDateInToday(workout.workoutDate) { return "Today" }
+        if Self.calendar.isDateInYesterday(workout.workoutDate) { return "Yesterday" }
+        return Self.dayFormatter.string(from: workout.workoutDate)
+    }
+
+    var body: some View {
+        HStack(spacing: Spacing.sm) {
+            tile
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(Self.displayName(workout.workoutName))
+                        .font(.headline)
+                        .lineLimit(1)
+                    if hasPersonalRecord {
+                        Image(systemName: "trophy.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityLabel("Personal record")
+                    }
+                }
+
+                Text(Self.topLiftSummary(workout.exercisesData))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                Text("\(dateText) · \(TempusFormat.volume(workout.totalVolume)) kg")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tempusCard(padding: 14)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var tile: some View {
+        RoutineTile(emoji: workout.routine?.emoji, size: 48)
+    }
+}
+
+/// Accent-tinted square with the routine's icon (or a generic lifter)
+struct RoutineTile: View {
+    let emoji: String?
+    var size: CGFloat = 48
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size >= 48 ? Radius.inner : Radius.small, style: .continuous)
+                .fill(Color.accentColor.opacity(0.12))
+            if let emoji, !emoji.isEmpty {
+                Text(emoji)
+                    .font(size >= 48 ? .title2 : .title3)
+            } else {
+                Image(systemName: "figure.strengthtraining.traditional")
+                    .font(size >= 48 ? .title3 : .headline)
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Cards that scale down slightly while pressed
+struct PressableCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Empty week
+
+/// A routine offered from the empty week, with when it was last done
+struct RoutineStartOption: Identifiable {
+    let routine: WorkoutRoutine
+    let lastDone: Date?
+    var id: UUID { routine.id }
+}
+
+struct EmptyWeekView: View {
+    let isCurrentWeek: Bool
+    /// Routines to start from, in display order
+    let routineOptions: [RoutineStartOption]
+    let onStartWorkout: () -> Void
+    let onStartRoutine: (WorkoutRoutine) -> Void
+
+    private var showsRoutines: Bool { isCurrentWeek && !routineOptions.isEmpty }
+
+    var body: some View {
+        VStack(spacing: Spacing.sm) {
+            // The routines carry the card; the glyph would only push them down
+            if !showsRoutines {
+                Image(systemName: isCurrentWeek ? "figure.strengthtraining.traditional" : "moon.zzz.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(isCurrentWeek ? Color.accentColor : Color.secondary)
+                    .accessibilityHidden(true)
+            }
+
+            VStack(spacing: Spacing.xxs) {
+                Text(isCurrentWeek ? "No workouts yet this week" : "Rest week")
+                    .font(.headline)
+
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            if showsRoutines {
+                VStack(spacing: Spacing.xs) {
+                    ForEach(routineOptions) { option in
+                        Button {
+                            onStartRoutine(option.routine)
+                        } label: {
+                            RoutineStartRow(option: option)
+                        }
+                        .buttonStyle(PressableCardStyle())
+                    }
+                }
+                .padding(.top, Spacing.xxs)
+
+                Button(action: onStartWorkout) {
+                    Label("Empty Workout", systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, Spacing.xs)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .padding(.top, Spacing.xxs)
+            } else if isCurrentWeek {
+                Button(action: onStartWorkout) {
+                    Label("Start Workout", systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                        .font(.headline)
+                        .padding(.horizontal, Spacing.sm)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .padding(.top, Spacing.xxs)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, showsRoutines ? Spacing.md : Spacing.lg)
+        .tempusCard()
+    }
+
+    private var subtitle: String {
+        if !isCurrentWeek { return "No workouts were logged this week." }
+        return routineOptions.isEmpty ? "Start one now or from a routine with +." : "Pick up where you left off."
+    }
+}
+
+/// One tap starts the routine
+private struct RoutineStartRow: View {
+    let option: RoutineStartOption
+
+    private var lastDoneText: String {
+        guard let date = option.lastDone else { return "Not done yet" }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Last done today" }
+        if calendar.isDateInYesterday(date) { return "Last done yesterday" }
+        return "Last done " + date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "en_GB")))
+    }
+
+    var body: some View {
+        HStack(spacing: Spacing.sm) {
+            RoutineTile(emoji: option.routine.emoji, size: 40)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(option.routine.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(lastDoneText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "play.fill")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(Color.accentColor, in: Circle())
+                .accessibilityHidden(true)
+        }
+        .padding(Spacing.xs)
+        .padding(.trailing, Spacing.xxs)
+        .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Start \(option.routine.name)")
+        .accessibilityValue(lastDoneText)
+    }
+}

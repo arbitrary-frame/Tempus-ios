@@ -244,11 +244,11 @@ Builds on `ActiveWorkoutStore` from Phase 3.
 - The rest timer stays parked. This activity covers the workout only.
 
 ### Phase 4: Workouts home (`feature/workouts-home-redesign`)
-- [ ] Hero card: large goal ring with volume and exercise metrics, readable deltas, and `numericText` transitions.
-- [ ] Swipeable weeks with a range label ("12–18 Oct") and an empty-week state.
-- [ ] Compact workout cards: symbol tile, name, relative date, top-lift summary line, PR marker.
-- [ ] `Button` with a scale `ButtonStyle` instead of the `onLongPressGesture` press hack.
-- [ ] Zoom transition from card to workout (`matchedTransitionSource` + `.navigationTransition(.zoom)`).
+- [x] Hero card: large goal ring with volume and exercise metrics, readable deltas, and `numericText` transitions.
+- [x] Swipeable weeks with a range label ("12–18 Oct") and an empty-week state.
+- [x] Compact workout cards: symbol tile, name, relative date, top-lift summary line, PR marker.
+- [x] `Button` with a scale `ButtonStyle` instead of the `onLongPressGesture` press hack.
+- [x] Zoom transition from card to workout (`matchedTransitionSource` + `.navigationTransition(.zoom)`).
 
 ### Phase 5: Progress (`feature/progress-redesign`)
 - [ ] Hero metrics row: streak, goals met, volume, PRs this month.

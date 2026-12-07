@@ -28,6 +28,9 @@ struct WorkoutsListView: View {
 
     // Week navigation state
     @State private var weekOffset: Int = 0  // 0 = current week, -1 = last week, +1 = next week
+    /// Edge the new week slides in from
+    @State private var weekInsertionEdge: Edge = .leading
+    @Namespace private var cardTransition
 
     // Computed week boundaries
     private var currentWeekStart: Date {
@@ -51,20 +54,6 @@ struct WorkoutsListView: View {
         workouts.filter { $0.workoutDate >= currentWeekStart && $0.workoutDate < currentWeekEnd }
     }
 
-    // Week label
-    private var weekLabel: String {
-        if weekOffset == 0 {
-            return "This Week"
-        } else if weekOffset == -1 {
-            return "Last Week"
-        } else {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_GB")
-            formatter.dateFormat = "d MMM"
-            return formatter.string(from: currentWeekStart)
-        }
-    }
-
     // Current streak (uses all workouts, not just displayed week)
     private var currentStreak: Int {
         AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
@@ -82,17 +71,27 @@ struct WorkoutsListView: View {
                 } else {
                     WorkoutsListContent(
                         allWorkouts: workouts,
-                        weekLabel: weekLabel,
                         weekOffset: weekOffset,
                         weeklyGoal: weeklyWorkoutGoal,
-                        onWeekOffsetChange: { newOffset in
-                            weekOffset = newOffset
-                        },
+                        cardTransition: cardTransition,
+                        onWeekOffsetChange: changeWeek,
                         onDeleteWorkout: deleteWorkout,
                         onSelectWorkout: { workout in
                             selectedWorkout = workout
+                        },
+                        routines: routines,
+                        onStartWorkout: {
+                            startWorkout { showingWorkoutLogging = true }
+                        },
+                        onStartRoutine: { routine in
+                            startWorkout { routineToStart = routine }
                         }
                     )
+                    .id(weekOffset)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: weekInsertionEdge).combined(with: .opacity),
+                        removal: .move(edge: weekInsertionEdge == .leading ? .trailing : .leading).combined(with: .opacity)
+                    ))
                 }
             }
             .background(Color.appBackground)
@@ -160,6 +159,7 @@ struct WorkoutsListView: View {
             }
             .fullScreenCover(item: $selectedWorkout) { workout in
                 WorkoutEditView(workout: workout)
+                    .navigationTransition(.zoom(sourceID: workout.id, in: cardTransition))
             }
             .fullScreenCover(item: $routineToStart) { routine in
                 WorkoutLoggingView(routine: routine)
@@ -178,6 +178,15 @@ struct WorkoutsListView: View {
                     showWorkoutLoggerFromOnboarding = false
                 }
             }
+        }
+    }
+
+    /// Moves to another week, sliding the new one in from the matching side
+    private func changeWeek(to newOffset: Int) {
+        guard newOffset <= 0, newOffset != weekOffset else { return }
+        weekInsertionEdge = newOffset < weekOffset ? .leading : .trailing
+        withAnimation(.snappy(duration: 0.35)) {
+            weekOffset = newOffset
         }
     }
 
@@ -232,14 +241,34 @@ struct WorkoutsListView: View {
 // MARK: - Content View (receives all workouts and filters internally)
 struct WorkoutsListContent: View {
     let allWorkouts: [WorkoutEntry]
-    let weekLabel: String
     let weekOffset: Int
     let weeklyGoal: Int
+    /// Source for the zoom transition into a workout
+    let cardTransition: Namespace.ID
     let onWeekOffsetChange: (Int) -> Void
     let onDeleteWorkout: (WorkoutEntry) -> Void
     let onSelectWorkout: (WorkoutEntry) -> Void
+    let routines: [WorkoutRoutine]
+    let onStartWorkout: () -> Void
+    let onStartRoutine: (WorkoutRoutine) -> Void
 
     private let calendar = Calendar.current
+
+    /// Routines for the empty week: the three most recently done, oldest of those first
+    private var routineOptions: [RoutineStartOption] {
+        var lastDone: [UUID: Date] = [:]
+        for workout in allWorkouts {
+            guard let id = workout.routine?.id else { continue }
+            if lastDone[id].map({ workout.workoutDate > $0 }) ?? true {
+                lastDone[id] = workout.workoutDate
+            }
+        }
+        let recent = routines
+            .compactMap { routine in lastDone[routine.id].map { RoutineStartOption(routine: routine, lastDone: $0) } }
+            .sorted { ($0.lastDone ?? .distantPast) > ($1.lastDone ?? .distantPast) }
+            .prefix(3)
+        return recent.reversed()
+    }
 
     @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
     @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
@@ -314,6 +343,35 @@ struct WorkoutsListContent: View {
         return totalWeight - totalWeightLastWeek
     }
 
+    private var setCount: Int {
+        workoutsThisWeek.reduce(0) { total, workout in
+            total + workout.exercisesData.reduce(0) { $0 + $1.sets.filter(\.hasData).count }
+        }
+    }
+
+    /// Workouts this week that beat an earlier best estimated 1RM
+    private var workoutsWithPersonalRecords: Set<UUID> {
+        Set(workoutsThisWeek.filter { workout in
+            let earlier = allWorkouts.filter { $0.id != workout.id && $0.workoutDate <= workout.workoutDate }
+            return !AnalyticsService.newPersonalRecords(
+                in: workout.exercisesData,
+                on: workout.workoutDate,
+                comparedTo: earlier
+            ).isEmpty
+        }.map(\.id))
+    }
+
+    /// Horizontal swipe on the header or hero card changes week
+    private var weekSwipe: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.5,
+                      abs(value.translation.width) > 60 else { return }
+                HapticManager.shared.trigger(.light)
+                onWeekOffsetChange(value.translation.width > 0 ? weekOffset - 1 : weekOffset + 1)
+            }
+    }
+
     var body: some View {
         List {
             // Deload prompt (stays until a deload week is started) or deload week indicator
@@ -349,365 +407,65 @@ struct WorkoutsListContent: View {
                 .listRowSeparator(.hidden)
             }
 
-            // Week Navigation as header (scrolls with list, buttons use callbacks!)
+            // Week header and goal hero (swipe either to change week)
             Section {
-                HStack(spacing: 0) {
-                    Button {
-                        HapticManager.shared.trigger(.light)
-                        onWeekOffsetChange(weekOffset - 1)
-                    } label: {
-                        Image(systemName: "chevron.left.circle.fill")
-                            .accessibilityLabel("Previous week")
-                            .font(.title3)
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.accent)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                VStack(spacing: Spacing.sm) {
+                    WeekHeader(weekStart: currentWeekStart, weekOffset: weekOffset, onChange: onWeekOffsetChange)
 
-                    Spacer()
-
-                    // Tappable label to return to this week
-                    Button {
-                        if weekOffset != 0 {
-                            HapticManager.shared.trigger(.light)
-                            onWeekOffsetChange(0)
-                        }
-                    } label: {
-                        Text(weekLabel)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.accent)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    Button {
-                        HapticManager.shared.trigger(.light)
-                        onWeekOffsetChange(weekOffset + 1)
-                    } label: {
-                        Image(systemName: "chevron.right.circle.fill")
-                            .accessibilityLabel("Next week")
-                            .font(.title3)
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.accent)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(weekOffset >= 0)  // Can't go to future weeks
-                    .opacity(weekOffset >= 0 ? 0.3 : 1.0)
+                    WeekHeroCard(
+                        workoutCount: workoutCount,
+                        weeklyGoal: weeklyGoal,
+                        volume: totalWeight,
+                        volumeChange: workoutCount == 0 ? nil : weekOnWeekWeightChange,
+                        setCount: setCount,
+                        exerciseCount: exerciseCount
+                    )
                 }
-                .padding(.vertical, 8)
-            } header: {
-                EmptyView()
+                .contentShape(Rectangle())
+                .simultaneousGesture(weekSwipe)
             }
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
             .listRowSeparator(.hidden)
 
-            // Statistics with weekly goal ring
-            Section {
-                WeeklyStatsWithRing(
-                    workoutCount: workoutCount,
-                    exerciseCount: exerciseCount,
-                    totalWeight: totalWeight,
-                    weeklyGoal: weeklyGoal,
-                    weekOnWeekWeightChange: weekOnWeekWeightChange
+            if workoutsThisWeek.isEmpty {
+                EmptyWeekView(
+                    isCurrentWeek: weekOffset == 0,
+                    routineOptions: weekOffset == 0 ? routineOptions : [],
+                    onStartWorkout: onStartWorkout,
+                    onStartRoutine: onStartRoutine
                 )
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    .listRowSeparator(.hidden)
             }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 12, trailing: 16))
-            .listRowSeparator(.hidden)
 
             // Workouts for this week
+            let prWorkouts = workoutsWithPersonalRecords
             ForEach(workoutsThisWeek) { workout in
-                WorkoutCardView(workout: workout)
-                    .onTapGesture {
-                        onSelectWorkout(workout)
+                Button {
+                    HapticManager.shared.trigger(.light)
+                    onSelectWorkout(workout)
+                } label: {
+                    WorkoutCardView(workout: workout, hasPersonalRecord: prWorkouts.contains(workout.id))
+                }
+                .buttonStyle(PressableCardStyle())
+                .matchedTransitionSource(id: workout.id, in: cardTransition)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                .listRowSeparator(.hidden)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        onDeleteWorkout(workout)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
                     }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            onDeleteWorkout(workout)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
+                }
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
-        .id(weekOffset)  // Force rebuild when weekOffset changes
-    }
-}
-
-// Weekly stats card with goal ring and celebration
-struct WeeklyStatsWithRing: View {
-    let workoutCount: Int
-    let exerciseCount: Int
-    let totalWeight: Double
-    let weeklyGoal: Int
-    let weekOnWeekWeightChange: Double?
-
-    private var formattedWeight: String {
-        TempusFormat.volume(totalWeight)
-    }
-
-    private var progress: Double {
-        guard weeklyGoal > 0 else { return 0 }
-        return min(Double(workoutCount) / Double(weeklyGoal), 1.0)
-    }
-
-    private var weightChangeAbsolute: Int? {
-        weekOnWeekWeightChange.map { Int($0) }
-    }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 4) {
-                Image(systemName: "chart.bar.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("Week Summary")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-
-            HStack(spacing: 8) {
-                // Circular progress ring with celebration
-                WeeklyGoalRing(
-                    workoutsCompleted: workoutCount,
-                    weeklyGoal: weeklyGoal,
-                    progress: progress
-                )
-                .frame(maxWidth: .infinity)
-
-                StatBubble(
-                    value: "\(exerciseCount)",
-                    label: "Exercises",
-                    icon: "list.bullet.clipboard"
-                )
-                .frame(maxWidth: .infinity)
-
-                StatBubble(
-                    value: formattedWeight,
-                    label: "kg",
-                    icon: "dumbbell.fill",
-                    accentColor: .accentColor,
-                    absoluteChange: weightChangeAbsolute
-                )
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-}
-
-struct WorkoutCardView: View {
-    let workout: WorkoutEntry
-    @State private var isPressed = false
-
-    private static let calendar = Calendar.current
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }()
-
-    var formattedDate: String {
-        let now = Date()
-        let interval = now.timeIntervalSince(workout.workoutDate)
-
-        if interval < 3600 {
-            let minutes = Int(interval / 60)
-            return minutes <= 1 ? "1 min ago" : "\(minutes) mins ago"
-        }
-
-        if interval < 86400 {
-            let hours = Int(interval / 3600)
-            return hours == 1 ? "1 hour ago" : "\(hours) hours ago"
-        }
-
-        if Self.calendar.isDateInYesterday(workout.workoutDate) {
-            return "Yesterday"
-        }
-
-        return Self.dateFormatter.string(from: workout.workoutDate)
-    }
-
-    var formattedWeight: String {
-        TempusFormat.volume(workout.totalVolume)
-    }
-
-    var body: some View {
-        ZStack {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    // Show routine emoji if workout created from routine, otherwise default icon
-                    if let emoji = workout.routine?.emoji, !emoji.isEmpty {
-                        Text(emoji)
-                            .font(.largeTitle)
-                    } else {
-                        Image(systemName: "figure.strengthtraining.traditional")
-                            .font(.title)
-                            .symbolRenderingMode(.multicolor)
-                    }
-
-                    Spacer()
-
-                    // Stats badges
-                    HStack(spacing: 6) {
-                        // Exercise count badge
-                        HStack(spacing: 4) {
-                            Image(systemName: "list.bullet.clipboard")
-                                .font(.caption)
-                            Text("\(workout.exercisesData.count)")
-                                .font(.caption.bold())
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.insetBackground, in: Capsule())
-
-                        // Weight badge
-                        HStack(spacing: 4) {
-                            Image(systemName: "dumbbell.fill")
-                                .font(.caption)
-                            Text("\(formattedWeight) kg")
-                                .font(.caption.bold())
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.insetBackground, in: Capsule())
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(workout.workoutName)
-                        .font(.title3.bold())
-                        .foregroundStyle(.primary)
-
-                    HStack {
-                        Image(systemName: "clock")
-                            .font(.caption)
-                            .symbolRenderingMode(.hierarchical)
-                        Text(formattedDate)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .tempusCard(padding: Spacing.lg)
-        }
-        .scaleEffect(isPressed ? 0.98 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
-        .onLongPressGesture(minimumDuration: .infinity, maximumDistance: .infinity, pressing: { pressing in
-            isPressed = pressing
-        }, perform: {})
-    }
-}
-
-// Weekly Goal Progress Ring
-struct WeeklyGoalRing: View {
-    let workoutsCompleted: Int
-    let weeklyGoal: Int
-    let progress: Double
-    @State private var animatedProgress: Double = 0
-    @State private var showCelebration = false
-    @State private var hasReachedGoal = false
-
-    var body: some View {
-        VStack(spacing: 6) {
-            // Ring as icon replacement
-            ZStack {
-                // Background ring
-                Circle()
-                    .stroke(
-                        Color.secondary.opacity(0.2),
-                        lineWidth: 4
-                    )
-
-                // Progress ring
-                Circle()
-                    .trim(from: 0, to: animatedProgress)
-                    .stroke(
-                        workoutsCompleted >= weeklyGoal ? Color.positive : Color.accentColor,
-                        style: StrokeStyle(lineWidth: 4, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .animation(.spring(response: 0.6, dampingFraction: 0.8), value: animatedProgress)
-
-                // Celebration confetti
-                if showCelebration {
-                    ForEach(0..<12, id: \.self) { index in
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 4, height: 4)
-                            .modifier(ParticleModifier(index: index))
-                    }
-                }
-            }
-            .frame(height: 50)
-            .aspectRatio(1, contentMode: .fit)
-
-            // Value below ring (like other stat bubbles)
-            Text("\(workoutsCompleted)/\(weeklyGoal)")
-                .font(.metric())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .contentTransition(.numericText())
-
-            // Label
-            Text("Workouts")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(height: 14)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .padding(.horizontal, 8)
-        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
-        .onAppear {
-            animatedProgress = progress
-            checkForGoalReached()
-        }
-        .onChange(of: progress) { oldValue, newValue in
-            animatedProgress = newValue
-            checkForGoalReached()
-        }
-    }
-
-    private func checkForGoalReached() {
-        let goalReached = workoutsCompleted >= weeklyGoal
-        if goalReached && !hasReachedGoal {
-            // First time reaching goal this week
-            hasReachedGoal = true
-            triggerCelebration()
-        } else if !goalReached {
-            hasReachedGoal = false
-        }
-    }
-
-    private func triggerCelebration() {
-        HapticManager.shared.trigger(.success)
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) {
-            showCelebration = true
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            withAnimation {
-                showCelebration = false
-            }
-        }
     }
 }
 

@@ -35,20 +35,13 @@ struct ExerciseCardSection: View {
 
     var body: some View {
         Section {
-            header
-                .listRowSeparator(.hidden)
-
-            if let deloadPercent, let previous = previousData, !previous.sets.isEmpty {
-                let count = DeloadService.deloadSetCount(from: previous.sets.count)
-                Label {
-                    Text("Deload: \(count) set\(count == 1 ? "" : "s") at ↓\(deloadPercent)% of your last normal session")
-                } icon: {
-                    Image(systemName: "arrow.down.right")
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.recovery)
-                .listRowSeparator(.hidden)
+            // Name and deload note share a row so they sit together, not a row-height apart
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                header
+                deloadNote
             }
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: Spacing.sm, leading: 16, bottom: 0, trailing: 12))
 
             if let previous = previousData, !previous.sets.isEmpty {
                 lastSession(previous)
@@ -179,6 +172,21 @@ struct ExerciseCardSection: View {
                     Label("Add Note", systemImage: "note.text")
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var deloadNote: some View {
+        if let deloadPercent, let previous = previousData, !previous.sets.isEmpty {
+            let count = DeloadService.deloadSetCount(from: previous.sets.count)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "arrow.down.right")
+                    .accessibilityHidden(true)
+                Text("Deload: \(count) set\(count == 1 ? "" : "s") at ↓\(deloadPercent)% of your last normal session")
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.recovery)
+            .padding(.bottom, Spacing.xxs)
         }
     }
 

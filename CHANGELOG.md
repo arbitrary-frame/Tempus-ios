@@ -4,6 +4,23 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 4: Workouts Home] - 2026-12-07
+
+**Added:**
+- **Goal Card:** large weekly goal ring (turns green with ✓ when met) beside volume, sets and exercises
+  - Volume shows the change from the previous week (hidden for weeks with no workouts)
+- **Week Header:** "This Week", "Last Week" or a date range ("12–18 Oct") with ‹ › buttons; swipe the goal card to change week, with a directional slide
+- **Start from a Routine:** an empty current week lists your three most recently done routines (oldest to newest) with when each was last done; one tap starts it. Empty Workout sits underneath
+- **Rest Week** state for past weeks with no workouts
+- **Zoom Transition** from a workout card into the workout
+
+**Changed:**
+- **Workout Cards** are more compact: routine icon tile, name without the date suffix, top lifts (e.g. "Bench Press 75×9 · …"), 🏆 when the workout set a personal record, and "Today / Yesterday / Fri 16 Oct · 3.5k kg". Also used in the calendar
+- Cards scale slightly when pressed
+
+**Fixed:**
+- Large gap between an exercise's name and the deload note or set headings in the logger and editor
+
 ### [Lock Screen Goal Ring] - 2026-12-07
 
 **Added:**

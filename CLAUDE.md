@@ -81,7 +81,7 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Services/DeloadService.swift` - Deload weeks (stored as week-start dates in UserDefaults, no schema change), 6-week prompt rule, deload weight/set maths. Suggestions always use the last **non-deload** session
 
 ### Core Views
-- `Tempus/Views/Workouts/WorkoutsListView.swift` - Main landing page with weekly stats
+- `Tempus/Views/Workouts/WorkoutsListView.swift` - Workouts home: swipeable weeks, goal hero card, workout cards with zoom transition into `WorkoutEditView` (components in `WorkoutsHomeComponents.swift`; `WorkoutCardView` is shared with the calendar)
 - `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout logger (cards from `ExerciseCardSection.swift`, floating `LoggingBottomBar` with Finish → `WorkoutSummaryView`). `WorkoutEditView` shares the cards
 - `Tempus/Views/Exercises/ExercisesListView.swift` - Exercise library
 - `Tempus/Views/Analytics/AnalyticsView.swift` - Progress tab (analytics dashboard)
