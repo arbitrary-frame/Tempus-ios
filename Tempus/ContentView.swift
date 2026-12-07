@@ -18,6 +18,9 @@ struct ContentView: View {
     @Binding var postOnboardingAction: PostOnboardingAction
     @State private var showPresetBrowser = false
     @State private var showWorkoutLogger = false
+    @State private var activeWorkout = ActiveWorkoutStore.shared
+    @State private var showingDiscardActiveWorkout = false
+    @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -38,6 +41,43 @@ struct ContentView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        // Workout in progress: mini bar above the tab bar, tap to return to it
+        .activeWorkoutAccessory(isEnabled: activeWorkout.draft != nil) {
+            if let draft = activeWorkout.draft {
+                ActiveWorkoutAccessory(
+                    draft: draft,
+                    onOpen: {
+                        HapticManager.shared.trigger(.light)
+                        activeWorkout.resume()
+                    },
+                    onDiscard: { showingDiscardActiveWorkout = true }
+                )
+            }
+        }
+        .fullScreenCover(isPresented: $activeWorkout.isShowingLogger) {
+            if let draft = activeWorkout.draft {
+                WorkoutLoggingView(
+                    date: draft.date,
+                    routine: routines.first { $0.id == draft.routineID },
+                    draft: draft
+                )
+            }
+        }
+        .confirmationDialog(
+            "Discard \(activeWorkout.draft?.name ?? "this workout")?",
+            isPresented: $showingDiscardActiveWorkout,
+            titleVisibility: .visible
+        ) {
+            Button("Discard Workout", role: .destructive) {
+                HapticManager.shared.trigger(.warning)
+                withAnimation(.snappy) {
+                    activeWorkout.clear()
+                }
+            }
+            Button("Keep", role: .cancel) {}
+        } message: {
+            Text("The sets you've entered will be lost.")
+        }
         .onAppear {
             handlePostOnboardingAction()
         }

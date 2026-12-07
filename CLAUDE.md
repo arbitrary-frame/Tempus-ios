@@ -243,7 +243,7 @@ git checkout -b feature/descriptive-name
 - Don't dismiss a screen after a failed save
 - To delete the object a sheet is showing: set a flag, `dismiss()`, delete in `.onDisappear` (no `asyncAfter` delays)
 - Routine exercise order lives in `exerciseIDs`; use `routine.orderedExercises` / `routine.setExercises(_:)`
-- In-progress workouts are saved as a `WorkoutDraft` when the app backgrounds and offered for resume on the Workouts tab
+- In-progress workouts live in `ActiveWorkoutStore` (wraps `WorkoutDraft` in UserDefaults): saved when the logger is minimised or the app backgrounds, shown as a bar above the tab bar (`ActiveWorkoutAccessory`), cleared on Finish/Discard. Always go through the store, never `WorkoutDraft.save/clear` directly
 
 ### Widget Refresh Pattern
 ```swift

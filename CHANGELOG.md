@@ -4,6 +4,20 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 3: In-Progress Workout Bar] - 2026-12-07
+
+**Added:**
+- **Minimise Workout:** ⌄ button in the logger closes it while keeping the workout going (empty workouts just close)
+- **Workout Bar** above the tab bar while a workout is in progress
+  - Shows the workout name, sets and exercises logged, and a live timer when logging today
+  - Tap to return to the workout; long-press to resume or discard (with confirmation)
+  - Shrinks inline when the tab bar minimises; survives the app being closed
+- **Workout in Progress prompt** when starting another workout: resume the current one or discard it and start new
+
+**Changed:**
+- Logger toolbar: ⌄ Minimise, ↑↓ Reorder and 🗑 Discard, each one tap (replaces Cancel)
+- Replaces the "Resume Unfinished Workout?" alert on launch
+
 ### [Redesign Phase 2: Workout Logger] - 2026-12-07
 
 **Added:**

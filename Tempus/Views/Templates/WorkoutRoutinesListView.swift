@@ -16,6 +16,7 @@ struct WorkoutRoutinesListView: View {
     @State private var showingPresetBrowser = false
     @State private var selectedRoutine: WorkoutRoutine?
     @State private var routineToStart: WorkoutRoutine?
+    @State private var pendingStart: PendingWorkoutStart?
     @State private var routineToDelete: WorkoutRoutine?
     @State private var showingDeleteConfirmation = false
 
@@ -98,7 +99,11 @@ struct WorkoutRoutinesListView: View {
                                 }
 
                                 Button {
-                                    routineToStart = routine
+                                    if ActiveWorkoutStore.shared.draft != nil {
+                                        pendingStart = PendingWorkoutStart { routineToStart = routine }
+                                    } else {
+                                        routineToStart = routine
+                                    }
                                 } label: {
                                     Label("Start", systemImage: "play.fill")
                                 }
@@ -145,6 +150,7 @@ struct WorkoutRoutinesListView: View {
             .fullScreenCover(item: $routineToStart) { routine in
                 WorkoutLoggingView(routine: routine)
             }
+            .activeWorkoutConflictAlert(pending: $pendingStart)
             .alert("Delete this routine?", isPresented: $showingDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
                     confirmDelete()

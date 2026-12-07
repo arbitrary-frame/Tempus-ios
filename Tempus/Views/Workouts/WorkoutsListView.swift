@@ -20,8 +20,7 @@ struct WorkoutsListView: View {
     @State private var routineToStart: WorkoutRoutine?
     @State private var showingCalendar = false
     @State private var showingSettings = false
-    @State private var pendingDraft: WorkoutDraft?
-    @State private var resumedDraft: ResumedDraft?
+    @State private var pendingStart: PendingWorkoutStart?
     @State private var saveErrorMessage: String?
     @AppStorage("userName") private var userName: String = ""
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
@@ -130,7 +129,7 @@ struct WorkoutsListView: View {
 
                     Menu {
                         Button {
-                            showingWorkoutLogging = true
+                            startWorkout { showingWorkoutLogging = true }
                         } label: {
                             Label("Quick Log", systemImage: "plus.circle")
                         }
@@ -141,7 +140,7 @@ struct WorkoutsListView: View {
                             Menu {
                                 ForEach(routines) { routine in
                                     Button {
-                                        routineToStart = routine
+                                        startWorkout { routineToStart = routine }
                                     } label: {
                                         Text(routine.name)
                                     }
@@ -165,34 +164,8 @@ struct WorkoutsListView: View {
             .fullScreenCover(item: $routineToStart) { routine in
                 WorkoutLoggingView(routine: routine)
             }
-            .fullScreenCover(item: $resumedDraft) { resumed in
-                WorkoutLoggingView(
-                    date: resumed.draft.date,
-                    routine: routines.first { $0.id == resumed.draft.routineID },
-                    draft: resumed.draft
-                )
-            }
-            .alert(
-                "Resume Unfinished Workout?",
-                isPresented: Binding(get: { pendingDraft != nil }, set: { if !$0 { pendingDraft = nil } }),
-                presenting: pendingDraft
-            ) { draft in
-                Button("Resume") {
-                    resumedDraft = ResumedDraft(draft: draft)
-                }
-                Button("Discard", role: .destructive) {
-                    WorkoutDraft.clear()
-                }
-            } message: { draft in
-                Text("\(draft.name) wasn't saved before Tempus closed.")
-            }
+            .activeWorkoutConflictAlert(pending: $pendingStart)
             .saveErrorAlert(message: $saveErrorMessage)
-            .task {
-                // Offer to restore a workout that was in progress when the app was closed
-                if let draft = WorkoutDraft.load(), !draft.exercises.isEmpty {
-                    pendingDraft = draft
-                }
-            }
             .sheet(isPresented: $showingCalendar) {
                 WorkoutCalendarView()
             }
@@ -205,6 +178,15 @@ struct WorkoutsListView: View {
                     showWorkoutLoggerFromOnboarding = false
                 }
             }
+        }
+    }
+
+    /// Starts a workout, or asks what to do with the one already in progress
+    private func startWorkout(_ start: @escaping () -> Void) {
+        if ActiveWorkoutStore.shared.draft != nil {
+            pendingStart = PendingWorkoutStart(start: start)
+        } else {
+            start()
         }
     }
 
@@ -825,11 +807,6 @@ struct StatBubble: View {
         .modelContainer(for: [Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
 }
 
-/// Identifiable wrapper so a resumed draft can drive a full-screen cover
-struct ResumedDraft: Identifiable {
-    let id = UUID()
-    let draft: WorkoutDraft
-}
 
 /// Subtle prompt shown on the Workouts tab once it's been a while since the last deload
 struct DeloadPromptRow: View {
