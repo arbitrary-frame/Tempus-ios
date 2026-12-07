@@ -187,17 +187,13 @@ struct WorkoutLoggingView: View {
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            showingReorderSheet = true
-                        } label: {
-                            Label("Reorder Exercises", systemImage: "arrow.up.arrow.down")
-                        }
-                        .disabled(workoutExercises.count < 2)
+                    Button {
+                        showingReorderSheet = true
                     } label: {
-                        Image(systemName: "ellipsis")
-                            .accessibilityLabel("More options")
+                        Image(systemName: "arrow.up.arrow.down")
+                            .accessibilityLabel("Reorder exercises")
                     }
+                    .disabled(workoutExercises.count < 2)
                 }
             }
             .safeAreaBar(edge: .bottom) {
