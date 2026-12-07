@@ -51,9 +51,16 @@ struct TempusApp: App {
     private func handleDeepLink(_ url: URL) {
         guard url.scheme == "tempus" else { return }
 
-        // All widget taps go to the Workouts tab
-        if url.host == "workouts" {
+        switch url.host {
+        case "workouts":
+            // Home screen widgets open the Workouts tab
             selectedTab = .workouts
+        case "workout":
+            // The Live Activity reopens the workout in progress (if it isn't already on screen)
+            selectedTab = .workouts
+            ActiveWorkoutStore.shared.resume()
+        default:
+            break
         }
     }
 

@@ -15,5 +15,6 @@ struct TempusWidgetBundle: WidgetBundle {
         ExercisesWidget()
         WeightWidget()
         CombinedStatsWidget()
+        WorkoutLiveActivity()
     }
 }
