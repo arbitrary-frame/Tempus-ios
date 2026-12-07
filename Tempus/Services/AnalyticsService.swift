@@ -61,6 +61,33 @@ enum AnalyticsService {
         return records
     }
 
+    /// Exercises in a just-logged workout that beat the best estimated 1RM from earlier
+    /// workouts (on or before `date`). First-ever sessions aren't counted as PRs.
+    static func newPersonalRecords(
+        in exercises: [WorkoutExerciseData],
+        on date: Date,
+        comparedTo workouts: [WorkoutEntry]
+    ) -> [NewPersonalRecord] {
+        let earlier = workouts.filter { $0.workoutDate <= date }
+
+        return exercises.compactMap { exercise in
+            let best = exercise.allWeightReps
+                .filter { $0.weight > 0 && $0.reps > 0 }
+                .max { estimate1RM(weight: $0.weight, reps: $0.reps) < estimate1RM(weight: $1.weight, reps: $1.reps) }
+            guard let best else { return nil }
+
+            let previousBest = earlier
+                .compactMap { exerciseData(for: exercise.exerciseID, in: $0) }
+                .flatMap(\.allWeightReps)
+                .filter { $0.weight > 0 && $0.reps > 0 }
+                .map { estimate1RM(weight: $0.weight, reps: $0.reps) }
+                .max()
+            guard let previousBest, estimate1RM(weight: best.weight, reps: best.reps) > previousBest else { return nil }
+
+            return NewPersonalRecord(exerciseName: exercise.exerciseName, weight: best.weight, reps: best.reps)
+        }
+    }
+
     /// PR summary for every exercise that has at least one PR, newest PR first
     static func personalRecordGroups(workouts: [WorkoutEntry], exercises: [Exercise]) -> [ExercisePRGroup] {
         let exerciseIDs = Set(workouts.flatMap { $0.exercisesData.map(\.exerciseID) })
@@ -169,6 +196,14 @@ struct PersonalRecord: Identifiable, Codable, Sendable {
         self.reps = reps
         self.estimatedOneRM = estimatedOneRM
     }
+}
+
+/// A PR set in the workout just logged
+struct NewPersonalRecord: Identifiable, Hashable {
+    let id = UUID()
+    let exerciseName: String
+    let weight: Double
+    let reps: Int
 }
 
 /// PR summary for a single exercise

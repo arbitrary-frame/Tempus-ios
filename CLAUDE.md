@@ -67,7 +67,7 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Models/Exercise.swift` - Exercise definitions with muscle groups, tags, isUnilateral flag
 - `Tempus/Models/WorkoutEntry.swift` - Logged workouts with embedded exercise data
 - `Tempus/Models/WorkoutRoutine.swift` - Reusable workout templates with emoji icons
-- `Tempus/Models/Supporting/WorkoutExerciseData.swift` - Exercise performance within workouts (sets, reps, weights)
+- `Tempus/Models/Supporting/WorkoutExerciseData.swift` - Exercise performance within workouts (sets, reps, weights); `WorkoutSet.isCompleted` is the logger's ✓ (decodes as `true` for data saved before it existed)
 
 ### Important Utilities
 - `Tempus/Utilities/HapticManager.swift` - Cached haptic feedback (generators pre-warmed)
@@ -82,7 +82,7 @@ gh pr create --title "Title" --body "Description"
 
 ### Core Views
 - `Tempus/Views/Workouts/WorkoutsListView.swift` - Main landing page with weekly stats
-- `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout entry form
+- `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout logger (cards from `ExerciseCardSection.swift`, floating `LoggingBottomBar` with Finish → `WorkoutSummaryView`). `WorkoutEditView` shares the cards
 - `Tempus/Views/Exercises/ExercisesListView.swift` - Exercise library
 - `Tempus/Views/Analytics/AnalyticsView.swift` - Progress tab (analytics dashboard)
 - `Tempus/Views/Settings/SettingsView.swift` - App settings (sheet from the gear on the Workouts tab)

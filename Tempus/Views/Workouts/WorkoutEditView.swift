@@ -83,66 +83,17 @@ struct WorkoutEditView: View {
 
                     DatePicker("Date", selection: $workoutDate, displayedComponents: .date)
                         .environment(\.locale, Locale(identifier: "en_GB"))
-                } header: {
-                    Text("Workout Details")
                 }
 
-                // Exercises Section
-                if !workoutExercises.isEmpty {
-                    ForEach($workoutExercises) { $exerciseEntry in
-                        Section {
-                            ExerciseEntryView(
-                                exerciseEntry: $exerciseEntry,
-                                previousData: previousWorkoutData[exerciseEntry.exerciseID],
-                                focusedField: $focusedField
-                            )
-                        } header: {
-                            HStack(spacing: 8) {
-                                // Tapping the name opens the exercise's lift history
-                                if let exercise = allExercises.first(where: { $0.id == exerciseEntry.exerciseID }) {
-                                    Button {
-                                        HapticManager.shared.trigger(.light)
-                                        selectedExerciseForHistory = exercise
-                                    } label: {
-                                        HStack(spacing: 6) {
-                                            Text(exerciseEntry.exerciseName)
-                                                .font(.headline)
-                                                .foregroundStyle(.primary)
-
-                                            Image(systemName: "clock.arrow.circlepath")
-                                                .font(.caption)
-                                                .symbolRenderingMode(.hierarchical)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    .buttonStyle(.borderless)
-                                } else {
-                                    Text(exerciseEntry.exerciseName)
-                                        .font(.headline)
-                                }
-
-                                // Unilateral badge (if applicable)
-                                if exerciseEntry.isUnilateral {
-                                    Text("Unilateral")
-                                        .font(.caption)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(Color.insetBackground, in: Capsule())
-                                }
-
-                                Spacer()
-
-                                Button(role: .destructive) {
-                                    removeExercise(exerciseEntry)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .accessibilityLabel("Remove exercise")
-                                        .font(.caption)
-                                }
-                                .buttonStyle(.borderless)
-                            }
-                        }
-                    }
+                // One card per exercise
+                ForEach($workoutExercises) { $exerciseEntry in
+                    ExerciseCardSection(
+                        entry: $exerciseEntry,
+                        previousData: previousWorkoutData[exerciseEntry.exerciseID],
+                        onShowHistory: historyAction(for: exerciseEntry.exerciseID),
+                        onRemove: { removeExercise(exerciseEntry) },
+                        focusedField: $focusedField
+                    )
                 }
 
                 // Add Exercise Button
@@ -163,6 +114,7 @@ struct WorkoutEditView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .environment(\.defaultMinListRowHeight, 28)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Edit")
             .navigationBarTitleDisplayMode(.inline)
@@ -188,7 +140,7 @@ struct WorkoutEditView: View {
                         Button {
                             showingReorderSheet = true
                         } label: {
-                            Label("Reorder Exercises", systemImage: "line.3.horizontal")
+                            Label("Reorder Exercises", systemImage: "arrow.up.arrow.down")
                         }
                         .disabled(workoutExercises.count < 2)
 
@@ -206,17 +158,8 @@ struct WorkoutEditView: View {
                             Label("Delete Workout", systemImage: "trash")
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "ellipsis")
                             .accessibilityLabel("More options")
-                    }
-                }
-
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        showingExercisePicker = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .accessibilityLabel("Add exercise")
                     }
                 }
 
@@ -258,6 +201,12 @@ struct WorkoutEditView: View {
             }
             .onDisappear(perform: deleteWorkoutIfRequested)
         }
+    }
+
+    /// Opens lift history, if the exercise is still in the library
+    private func historyAction(for exerciseID: UUID) -> (() -> Void)? {
+        guard let exercise = allExercises.first(where: { $0.id == exerciseID }) else { return nil }
+        return { selectedExerciseForHistory = exercise }
     }
 
     private func removeExercise(_ exercise: WorkoutExerciseEntry) {
@@ -323,7 +272,7 @@ private extension Array where Element == WorkoutExerciseData {
     var contentSignature: String {
         map { exercise in
             let sets = exercise.sets
-                .map { $0.weightsAndReps.map { "\($0.weight)x\($0.reps)" }.joined(separator: ",") }
+                .map { $0.weightsAndReps.map { "\($0.weight)x\($0.reps)" }.joined(separator: ",") + ($0.isCompleted ? "✓" : "") }
                 .joined(separator: ";")
             return "\(exercise.exerciseID)|\(exercise.notes ?? "")|\(sets)"
         }

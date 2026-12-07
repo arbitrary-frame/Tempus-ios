@@ -298,7 +298,8 @@ struct SettingsView: View {
                                     setNumber: set.setNumber,
                                     weightsAndReps: set.weightsAndReps.map { wr in
                                         ExportWeightRep(weight: wr.weight, reps: wr.reps)
-                                    }
+                                    },
+                                    isCompleted: set.isCompleted
                                 )
                             },
                             notes: exerciseData.notes
@@ -588,7 +589,9 @@ struct ImportedData {
                     sets: exercise.sets.map { set in
                         WorkoutSet(
                             setNumber: set.setNumber,
-                            weightsAndReps: set.weightsAndReps.map { WeightRep(weight: $0.weight, reps: $0.reps) }
+                            weightsAndReps: set.weightsAndReps.map { WeightRep(weight: $0.weight, reps: $0.reps) },
+                            // Exports from before set completion existed have no value: treat as done
+                            isCompleted: set.isCompleted ?? true
                         )
                     },
                     notes: exercise.notes
@@ -659,6 +662,7 @@ struct ExportExercise: Codable, Sendable {
 struct ExportSet: Codable, Sendable {
     let setNumber: Int
     let weightsAndReps: [ExportWeightRep]
+    let isCompleted: Bool?
 }
 
 struct ExportWeightRep: Codable, Sendable {
