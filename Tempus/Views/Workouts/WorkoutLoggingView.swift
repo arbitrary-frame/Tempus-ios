@@ -85,6 +85,11 @@ struct WorkoutLoggingView: View {
         }
     }
 
+    /// Save needs at least one exercise and a name
+    private var canSave: Bool {
+        !workoutExercises.isEmpty && !workoutName.isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -266,11 +271,16 @@ struct WorkoutLoggingView: View {
                     }
                 }
 
+                ToolbarSpacer(.fixed)
+
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         requestSave()
                     }
-                    .disabled(workoutExercises.isEmpty || workoutName.isEmpty)
+                    .buttonStyle(.glassProminent)
+                    // Prominent glass doesn't dim when disabled, so grey it out explicitly
+                    .tint(canSave ? Color.accentColor : Color(uiColor: .systemGray3))
+                    .disabled(!canSave)
                     .alert(
                         "Update \(sourceRoutine?.name ?? "Routine")?",
                         isPresented: Binding(

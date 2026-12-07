@@ -19,6 +19,7 @@ struct WorkoutsListView: View {
     @State private var showingRoutinePicker = false
     @State private var routineToStart: WorkoutRoutine?
     @State private var showingCalendar = false
+    @State private var showingSettings = false
     @State private var pendingDraft: WorkoutDraft?
     @State private var resumedDraft: ResumedDraft?
     @State private var saveErrorMessage: String?
@@ -102,9 +103,24 @@ struct WorkoutsListView: View {
                 updateGreeting()
             }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .accessibilityLabel("Settings")
+                    }
+                }
 
+                // Status
+                ToolbarItem(placement: .topBarTrailing) {
+                    StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
+                }
+
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+                // Actions
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         showingCalendar = true
                     } label: {
@@ -179,6 +195,9 @@ struct WorkoutsListView: View {
             }
             .sheet(isPresented: $showingCalendar) {
                 WorkoutCalendarView()
+            }
+            .sheet(isPresented: $showingSettings) {
+                SettingsView()
             }
             .onChange(of: showWorkoutLoggerFromOnboarding, initial: true) { _, newValue in
                 if newValue {

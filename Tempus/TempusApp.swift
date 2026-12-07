@@ -18,7 +18,7 @@ enum PostOnboardingAction {
 struct TempusApp: App {
     @State private var themeManager = ThemeManager()
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
-    @State private var selectedTab: Int = 0
+    @State private var selectedTab: AppTab = .workouts
     @State private var postOnboardingAction: PostOnboardingAction = .none
 
     /// Shared container, or the error that prevented it from opening
@@ -51,9 +51,9 @@ struct TempusApp: App {
     private func handleDeepLink(_ url: URL) {
         guard url.scheme == "tempus" else { return }
 
-        // All widget taps go to workouts tab (index 0)
+        // All widget taps go to the Workouts tab
         if url.host == "workouts" {
-            selectedTab = 0
+            selectedTab = .workouts
         }
     }
 
