@@ -21,6 +21,7 @@ struct WorkoutCalendarView: View {
     @State private var showingWorkoutPicker = false
     @State private var selectedDate: Date?  // Date user tapped to log workout
     @State private var workoutToLog: WorkoutToLog?  // Workout logging details
+    @State private var pendingStart: PendingWorkoutStart?
     @State private var showingDateMenu = false  // Show Quick Log / Routine menu
 
     struct WorkoutToLog: Identifiable {
@@ -172,10 +173,10 @@ struct WorkoutCalendarView: View {
                                         selectedDate: $selectedDate,
                                         routines: routines,
                                         onQuickLog: {
-                                            workoutToLog = WorkoutToLog(date: date, routine: nil)
+                                            startWorkout { workoutToLog = WorkoutToLog(date: date, routine: nil) }
                                         },
                                         onRoutineSelect: { routine in
-                                            workoutToLog = WorkoutToLog(date: date, routine: routine)
+                                            startWorkout { workoutToLog = WorkoutToLog(date: date, routine: routine) }
                                         }
                                     )
                                     .onTapGesture {
@@ -302,6 +303,7 @@ struct WorkoutCalendarView: View {
             .sheet(isPresented: $showingWorkoutPicker) {
                 WorkoutPickerSheet(workouts: workoutsForSelectedDay, selectedWorkout: $selectedWorkout)
             }
+            .activeWorkoutConflictAlert(pending: $pendingStart, allowsResume: false)
             .fullScreenCover(item: $workoutToLog) { workout in
                 if let routine = workout.routine {
                     WorkoutLoggingView(date: workout.date, routine: routine)
@@ -341,6 +343,15 @@ struct WorkoutCalendarView: View {
         let startString = formatter.string(from: currentWeekStart)
         let endString = formatter.string(from: weekEnd)
         return "Week: \(startString) - \(endString)"
+    }
+
+    /// Starts a workout, or asks what to do with the one already in progress
+    private func startWorkout(_ start: @escaping () -> Void) {
+        if ActiveWorkoutStore.shared.draft != nil {
+            pendingStart = PendingWorkoutStart(start: start)
+        } else {
+            start()
+        }
     }
 
     private func changeMonth(by value: Int) {

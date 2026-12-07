@@ -229,8 +229,11 @@ Each phase is one feature branch and PR from `master`, in this order. Items mark
 - [x] `WorkoutEditView` uses the same cards.
 
 ### Phase 3: In-progress workout accessory (`feature/workout-accessory`)
-- [ ] `tabViewBottomAccessory` mini bar while a workout is active or drafted ("Push Day · 3/5 · 42 min"). Tapping it opens the logger.
-- [ ] Replaces the "Resume Unfinished Workout?" alert.
+- [x] `ActiveWorkoutStore` (observable, wraps the existing `WorkoutDraft` in UserDefaults) is the single source for the workout in progress.
+- [x] `ActiveWorkoutAccessory` (`tabViewBottomAccessory`): routine name, sets and exercises, and a live timer for today's workouts. It goes compact when the tab bar minimises. Tap to reopen the logger; long-press to Resume or Discard (with a confirmation).
+- [x] Logger toolbar: ⌄ Minimise (empty workouts just close), ↑↓ Reorder and 🗑 Discard, each one tap.
+- [x] Replaces the "Resume Unfinished Workout?" alert. A draft left when the app closes now shows in the bar.
+- [x] Starting another workout from Workouts, Routines or the calendar asks to Resume or "Discard and Start New". In the calendar sheet there's no Resume option; you resume from the bar.
 
 ### Phase 4: Workouts home (`feature/workouts-home-redesign`)
 - [ ] Hero card: large goal ring with volume and exercise metrics, readable deltas, and `numericText` transitions.

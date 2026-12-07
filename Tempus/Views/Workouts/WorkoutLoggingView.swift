@@ -168,21 +168,11 @@ struct WorkoutLoggingView: View {
             .navigationTitle("Log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        if hasUnsavedChanges {
-                            showingDiscardConfirmation = true
-                        } else {
-                            discardAndDismiss()
-                        }
-                    }
-                    .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
-                        Button("Discard Workout", role: .destructive) {
-                            discardAndDismiss()
-                        }
-                        Button("Keep Logging", role: .cancel) {}
-                    } message: {
-                        Text("The sets you've entered will be lost.")
+                // Minimise: keeps the workout in the bar above the tab bar
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: minimise) {
+                        Image(systemName: "chevron.down")
+                            .accessibilityLabel("Minimise workout")
                     }
                 }
 
@@ -195,6 +185,30 @@ struct WorkoutLoggingView: View {
                     }
                     .disabled(workoutExercises.count < 2)
                 }
+
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .destructive) {
+                        if hasUnsavedChanges {
+                            showingDiscardConfirmation = true
+                        } else {
+                            discardAndDismiss()
+                        }
+                    } label: {
+                        Image(systemName: "trash")
+                            .accessibilityLabel("Discard workout")
+                    }
+                    .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
+                        Button("Discard Workout", role: .destructive) {
+                            discardAndDismiss()
+                        }
+                        Button("Keep Logging", role: .cancel) {}
+                    } message: {
+                        Text("The sets you've entered will be lost.")
+                    }
+                }
+
             }
             .safeAreaBar(edge: .bottom) {
                 // Hidden while typing so the keyboard has room
@@ -249,7 +263,7 @@ struct WorkoutLoggingView: View {
             .onChange(of: scenePhase) { _, phase in
                 // Keep a draft in case iOS terminates the app while it's in the background
                 if phase != .active && !workoutExercises.isEmpty {
-                    WorkoutDraft.save(currentDraft)
+                    ActiveWorkoutStore.shared.save(currentDraft)
                 }
             }
         }
@@ -349,7 +363,15 @@ struct WorkoutLoggingView: View {
     }
 
     private func discardAndDismiss() {
-        WorkoutDraft.clear()
+        ActiveWorkoutStore.shared.clear()
+        dismiss()
+    }
+
+    /// Closes the logger but keeps the workout going (shown above the tab bar).
+    /// An empty workout has nothing to keep, so it's simply closed.
+    private func minimise() {
+        HapticManager.shared.trigger(.light)
+        ActiveWorkoutStore.shared.save(currentDraft)
         dismiss()
     }
 
@@ -437,13 +459,13 @@ struct WorkoutLoggingView: View {
             try modelContext.save()
         } catch {
             modelContext.rollback()
-            WorkoutDraft.save(currentDraft)
+            ActiveWorkoutStore.shared.save(currentDraft)
             saveErrorMessage = error.localizedDescription
             HapticManager.shared.trigger(.error)
             return
         }
 
-        WorkoutDraft.clear()
+        ActiveWorkoutStore.shared.clear()
         HapticManager.shared.trigger(.success)
         WidgetRefresher.reloadAll()
 
