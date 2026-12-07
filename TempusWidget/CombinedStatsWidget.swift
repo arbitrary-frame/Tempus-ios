@@ -50,7 +50,7 @@ struct CombinedStatsWidgetView: View {
                     icon: "list.bullet.clipboard",
                     value: "\(entry.exercisesThisWeek)",
                     label: "Exercises",
-                    accentColor: .accentColor
+                    accentColor: .widgetAccent
                 )
 
                 // Weight with week-on-week change
@@ -58,7 +58,7 @@ struct CombinedStatsWidgetView: View {
                     icon: "dumbbell.fill",
                     value: entry.formattedWeight,
                     label: "kg",
-                    accentColor: .accentColor,
+                    accentColor: .widgetAccent,
                     change: entry.weekOnWeekWeightChange
                 )
             }
@@ -83,7 +83,7 @@ struct CombinedStatsWidgetView: View {
                 Circle()
                     .trim(from: 0, to: entry.progress)
                     .stroke(
-                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.positive : Color.accentColor,
+                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.positive : Color.widgetAccent,
                         style: StrokeStyle(lineWidth: 4, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))

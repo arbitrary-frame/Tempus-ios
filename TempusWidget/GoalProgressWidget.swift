@@ -59,7 +59,7 @@ struct GoalProgressWidgetView: View {
                 Circle()
                     .trim(from: 0, to: entry.progress)
                     .stroke(
-                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.positive : Color.accentColor,
+                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.positive : Color.widgetAccent,
                         style: StrokeStyle(lineWidth: 6, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
