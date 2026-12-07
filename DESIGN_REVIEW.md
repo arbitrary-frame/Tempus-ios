@@ -190,7 +190,7 @@ Also:
 |---|---|
 | 1 | **4 tabs:** Workouts · Routines · Exercises · **Progress** (renamed from Analytics). Settings moves to a gear button in the Workouts toolbar. |
 | 2 | **Dark-first.** Design and tune for dark mode first. Light mode stays fully supported with fixed contrast. The theme setting stays. |
-| 3 | **"Set done" tick, saved with the workout.** Add `isCompleted` to `WorkoutSet`, decoded as `true` for existing data so history is unchanged. Include it in drafts and import/export. |
+| 3 | ~~"Set done" tick~~: dropped after trying it in Phase 2, because it slowed down quick entry. Sets stay as plain fields with the one-tap fill from last session. |
 | 4 | **SF Symbols on tinted tiles** replace emoji for routines and workouts. Add an optional `symbolName` to `WorkoutRoutine` (additive, so SwiftData migrates it automatically). Existing emoji map to a default symbol, and the picker switches to symbols. |
 | 5 | **Rebuild the existing "T" icon** as layered artwork in Icon Composer, with default, dark, clear and tinted variants. |
 
@@ -220,13 +220,13 @@ Each phase is one feature branch and PR from `master`, in this order. Items mark
 - [x] Deep link (`tempus://workouts`) and onboarding hand-off moved to `AppTab`.
 
 ### Phase 2: Logger redesign (`feature/logger-redesign`)
-- [ ] One card per exercise with column headers, pill numeric fields (large rounded numerals), and ghost values from last session.
-- [ ] `isCompleted` on `WorkoutSet` (Codable default `true`), plus a ✓ button that fills in ghost values, marks the set done, draws the checkmark (`.drawOn`), plays a haptic and tints the row.
-- [ ] Swipe to delete sets. Context menu for drop set, note and remove exercise (removes the per-set "Add Drop" and the trash icon in the header).
-- [ ] Floating glass bottom bar (`safeAreaBar`): elapsed time, progress, Add exercise, **Finish**.
-- [ ] Inline-editable workout name without the date suffix, and the date as a compact chip.
-- [ ] Finish summary screen: volume, sets, PRs hit, celebration.
-- [ ] Apply the same components to `WorkoutEditView`.
+- [x] `ExerciseCardSection`: one inset-grouped card per exercise. Tapping the name opens Lift History, the trash icon removes the exercise in one tap, and long-pressing the header gives Add Note. The card also has last-session chips, column headings and pill numeric fields with ghost values.
+- [x] ~~Set-done tick (`isCompleted`)~~ was tried and then dropped at your request because ticking every set slowed down entry. The ✓ is back to the one-tap "fill from last session" button, which shows only on empty sets.
+- [x] Each set is its own row, so you can swipe to delete it. The long-press menu has Add Drop Set, Remove Drop Set and Delete Set. The per-set "Add Drop" button is gone.
+- [x] `LoggingBottomBar` (`safeAreaBar`): elapsed time (today only), "6 sets · 3 exercises", Add Exercise and Finish. It hides while typing.
+- [x] New workouts are named "Push Day" / "Workout" without a date suffix, and the date no longer rewrites the name.
+- [x] Finish summary screen: duration, volume, sets, exercises and new PRs (`AnalyticsService.newPersonalRecords`).
+- [x] `WorkoutEditView` uses the same cards.
 
 ### Phase 3: In-progress workout accessory (`feature/workout-accessory`)
 - [ ] `tabViewBottomAccessory` mini bar while a workout is active or drafted ("Push Day · 3/5 · 42 min"). Tapping it opens the logger.

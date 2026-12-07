@@ -69,13 +69,18 @@ struct WorkoutExerciseData: Codable, Identifiable {
 
 struct WorkoutSet: Codable, Identifiable {
     let id: UUID
-    let setNumber: Int
+    var setNumber: Int
     var weightsAndReps: [WeightRep]
 
     init(setNumber: Int, weightsAndReps: [WeightRep] = []) {
         self.id = UUID()
         self.setNumber = setNumber
         self.weightsAndReps = weightsAndReps
+    }
+
+    /// Anything entered for this set (main set or a drop)
+    var hasData: Bool {
+        weightsAndReps.contains { $0.weight > 0 || $0.reps > 0 }
     }
 }
 

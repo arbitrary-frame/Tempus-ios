@@ -33,10 +33,11 @@ struct WorkoutLoggingView: View {
     /// Set when saving a routine workout that differs from its routine
     @State private var pendingRoutineChanges: RoutineChanges?
     @FocusState private var focusedField: Bool
+    /// When logging began, for the elapsed time (kept across drafts)
+    @State private var startedAt: Date
+    /// Shown after a successful save
+    @State private var summary: WorkoutSummary?
 
-    // Track if name was from routine to auto-update it
-    private let routineName: String?
-    private let isFromRoutine: Bool
     private let sourceRoutine: WorkoutRoutine?
 
     /// True once the user has entered anything worth keeping
@@ -44,29 +45,21 @@ struct WorkoutLoggingView: View {
         !workoutNotes.isEmpty || workoutExercises.contains { $0.hasLoggedData || $0.notes?.isEmpty == false }
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateStyle = .medium
-        return formatter
-    }()
 
     init(date: Date = Date(), routine: WorkoutRoutine? = nil, draft: WorkoutDraft? = nil) {
         self.sourceRoutine = routine
 
         if let draft {
             // Resuming an unfinished workout
-            self.routineName = routine?.name
-            self.isFromRoutine = routine != nil
             _workoutName = State(initialValue: draft.name)
             _workoutDate = State(initialValue: draft.date)
             _workoutNotes = State(initialValue: draft.notes)
             _workoutExercises = State(initialValue: draft.exercises.map { WorkoutExerciseEntry(from: $0) })
+            _startedAt = State(initialValue: draft.startedAt ?? Date())
         } else if let routine = routine {
-            self.routineName = routine.name
-            self.isFromRoutine = true
-            _workoutName = State(initialValue: "\(routine.name) - \(Self.dateFormatter.string(from: date))")
+            _workoutName = State(initialValue: routine.name)
             _workoutDate = State(initialValue: date)
+            _startedAt = State(initialValue: Date())
 
             // Pre-populate exercises from routine in the user's chosen order
             let entries = routine.orderedExercises.map { exercise in
@@ -78,10 +71,9 @@ struct WorkoutLoggingView: View {
             }
             _workoutExercises = State(initialValue: entries)
         } else {
-            self.routineName = nil
-            self.isFromRoutine = false
-            _workoutName = State(initialValue: "Workout - \(Self.dateFormatter.string(from: date))")
+            _workoutName = State(initialValue: "Workout")
             _workoutDate = State(initialValue: date)
+            _startedAt = State(initialValue: Date())
         }
     }
 
@@ -131,82 +123,25 @@ struct WorkoutLoggingView: View {
                     }
                 }
 
-                // Header Section - Workout Name and Date
+                // Name and date
                 Section {
                     TextField("Workout Name", text: $workoutName)
                         .font(.title2.bold())
 
                     DatePicker("Date", selection: $workoutDate, displayedComponents: .date)
                         .environment(\.locale, Locale(identifier: "en_GB"))
-                        .onChange(of: workoutDate) { oldValue, newValue in
-                            updateWorkoutNameIfNeeded(for: newValue)
-                        }
-                } header: {
-                    Label("Workout Details", systemImage: "figure.strengthtraining.traditional")
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.accent)
                 }
 
-                // Exercises Section
-                if !workoutExercises.isEmpty {
-                    ForEach($workoutExercises) { $exerciseEntry in
-                        Section {
-                            ExerciseEntryView(
-                                exerciseEntry: $exerciseEntry,
-                                previousData: previousWorkoutData[exerciseEntry.exerciseID],
-                                deloadPercent: isDeloadWeek ? deloadWeightPercent : nil,
-                                focusedField: $focusedField
-                            )
-                        } header: {
-                            HStack(spacing: 8) {
-                                // Tapping the name opens the exercise's lift history
-                                if let exercise = allExercises.first(where: { $0.id == exerciseEntry.exerciseID }) {
-                                    Button {
-                                        HapticManager.shared.trigger(.light)
-                                        selectedExerciseForHistory = exercise
-                                    } label: {
-                                        HStack(spacing: 6) {
-                                            Text(exerciseEntry.exerciseName)
-                                                .font(.headline)
-                                                .foregroundStyle(.primary)
-
-                                            Image(systemName: "clock.arrow.circlepath")
-                                                .font(.caption)
-                                                .symbolRenderingMode(.hierarchical)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    .buttonStyle(.borderless)
-                                } else {
-                                    Text(exerciseEntry.exerciseName)
-                                        .font(.headline)
-                                }
-
-                                // Unilateral badge (if applicable)
-                                if exerciseEntry.isUnilateral {
-                                    Text("Unilateral")
-                                        .font(.caption)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(Color.insetBackground, in: Capsule())
-                                }
-
-                                Spacer()
-
-                                Button(role: .destructive) {
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                        removeExercise(exerciseEntry)
-                                    }
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .accessibilityLabel("Remove exercise")
-                                        .font(.caption)
-                                        .symbolRenderingMode(.hierarchical)
-                                }
-                                .buttonStyle(.borderless)
-                            }
-                        }
-                    }
+                // One card per exercise
+                ForEach($workoutExercises) { $exerciseEntry in
+                    ExerciseCardSection(
+                        entry: $exerciseEntry,
+                        previousData: previousWorkoutData[exerciseEntry.exerciseID],
+                        deloadPercent: isDeloadWeek ? deloadWeightPercent : nil,
+                        onShowHistory: historyAction(for: exerciseEntry.exerciseID),
+                        onRemove: { removeExercise(exerciseEntry) },
+                        focusedField: $focusedField
+                    )
                 }
 
                 // Add Exercise Button
@@ -224,12 +159,11 @@ struct WorkoutLoggingView: View {
                     TextField("Workout notes (optional)", text: $workoutNotes, axis: .vertical)
                         .lineLimit(3...6)
                 } header: {
-                    Label("Notes", systemImage: "note.text")
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.secondary)
+                    Text("Notes")
                 }
             }
             .listStyle(.insetGrouped)
+            .environment(\.defaultMinListRowHeight, 28)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Log")
             .navigationBarTitleDisplayMode(.inline)
@@ -252,54 +186,51 @@ struct WorkoutLoggingView: View {
                     }
                 }
 
-                ToolbarItem(placement: .automatic) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingReorderSheet = true
                     } label: {
-                        Image(systemName: "line.3.horizontal")
+                        Image(systemName: "arrow.up.arrow.down")
                             .accessibilityLabel("Reorder exercises")
                     }
                     .disabled(workoutExercises.count < 2)
                 }
-
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        showingExercisePicker = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .accessibilityLabel("Add exercise")
-                    }
+            }
+            .safeAreaBar(edge: .bottom) {
+                // Hidden while typing so the keyboard has room
+                if !focusedField {
+                    LoggingBottomBar(
+                        startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
+                        loggedSets: loggedSetCount,
+                        exerciseCount: workoutExercises.count,
+                        canFinish: canSave,
+                        onAddExercise: { showingExercisePicker = true },
+                        onFinish: requestSave
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-
-                ToolbarSpacer(.fixed)
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        requestSave()
-                    }
-                    .buttonStyle(.glassProminent)
-                    // Prominent glass doesn't dim when disabled, so grey it out explicitly
-                    .tint(canSave ? Color.accentColor : Color(uiColor: .systemGray3))
-                    .disabled(!canSave)
-                    .alert(
-                        "Update \(sourceRoutine?.name ?? "Routine")?",
-                        isPresented: Binding(
-                            get: { pendingRoutineChanges != nil },
-                            set: { if !$0 { pendingRoutineChanges = nil } }
-                        ),
-                        presenting: pendingRoutineChanges
-                    ) { changes in
-                        Button("Update Routine") {
-                            saveWorkout(updatingRoutineWith: changes)
-                        }
-                        Button("Save Workout Only") {
-                            saveWorkout()
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    } message: { changes in
-                        Text("This workout differs from the routine:\n\n\(changes.summary)\n\nUpdate the routine to match what you did?")
-                    }
+            }
+            .animation(.snappy, value: focusedField)
+            .alert(
+                "Update \(sourceRoutine?.name ?? "Routine")?",
+                isPresented: Binding(
+                    get: { pendingRoutineChanges != nil },
+                    set: { if !$0 { pendingRoutineChanges = nil } }
+                ),
+                presenting: pendingRoutineChanges
+            ) { changes in
+                Button("Update Routine") {
+                    saveWorkout(updatingRoutineWith: changes)
                 }
+                Button("Save Workout Only") {
+                    saveWorkout()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { changes in
+                Text("This workout differs from the routine:\n\n\(changes.summary)\n\nUpdate the routine to match what you did?")
+            }
+            .fullScreenCover(item: $summary, onDismiss: { dismiss() }) { summary in
+                WorkoutSummaryView(summary: summary)
             }
             .sheet(isPresented: $showingExercisePicker) {
                 ExercisePickerView(selectedExercises: $workoutExercises, routine: sourceRoutine)
@@ -330,7 +261,8 @@ struct WorkoutLoggingView: View {
             date: workoutDate,
             routineID: sourceRoutine?.id,
             notes: workoutNotes,
-            exercises: workoutExercises.map { $0.toData() }
+            exercises: workoutExercises.map { $0.toData() },
+            startedAt: startedAt
         )
     }
 
@@ -448,20 +380,20 @@ struct WorkoutLoggingView: View {
         return any.merging(normal) { _, normalSession in normalSession }
     }
 
+    /// Opens lift history, if the exercise is still in the library
+    private func historyAction(for exerciseID: UUID) -> (() -> Void)? {
+        guard let exercise = allExercises.first(where: { $0.id == exerciseID }) else { return nil }
+        return { selectedExerciseForHistory = exercise }
+    }
+
+    /// Sets with a weight or reps entered
+    private var loggedSetCount: Int {
+        workoutExercises.reduce(0) { $0 + $1.sets.filter(\.hasData).count }
+    }
+
     private func removeExercise(_ exercise: WorkoutExerciseEntry) {
         HapticManager.shared.trigger(.light)
         workoutExercises.removeAll { $0.id == exercise.id }
-    }
-
-    private func updateWorkoutNameIfNeeded(for date: Date) {
-        // Auto-update workout name when date changes
-        if isFromRoutine, let routineName = routineName {
-            // From routine: "Routine Name - Date"
-            workoutName = "\(routineName) - \(Self.dateFormatter.string(from: date))"
-        } else {
-            // Quick log: "Workout - Date"
-            workoutName = "Workout - \(Self.dateFormatter.string(from: date))"
-        }
     }
 
     /// For routine workouts that differ from the routine, ask whether to update it first
@@ -481,11 +413,19 @@ struct WorkoutLoggingView: View {
             routine.setExercises(changes.loggedOrder.compactMap { library[$0] })
         }
 
+        let exercisesData = workoutExercises.map { $0.toData() }
+        let previousWorkouts = (try? modelContext.fetch(FetchDescriptor<WorkoutEntry>())) ?? []
+        let newRecords = AnalyticsService.newPersonalRecords(
+            in: exercisesData,
+            on: workoutDate,
+            comparedTo: previousWorkouts
+        )
+
         let workout = WorkoutEntry(
             name: workoutName,
             date: workoutDate,
             routine: sourceRoutine,
-            exercisesData: workoutExercises.map { $0.toData() },
+            exercisesData: exercisesData,
             notes: workoutNotes.isEmpty ? nil : workoutNotes
         )
 
@@ -506,7 +446,16 @@ struct WorkoutLoggingView: View {
         WorkoutDraft.clear()
         HapticManager.shared.trigger(.success)
         WidgetRefresher.reloadAll()
-        dismiss()
+
+        // Show the summary; dismissing it closes the logger
+        summary = WorkoutSummary(
+            name: workoutName,
+            duration: Calendar.current.isDateInToday(workoutDate) ? Date().timeIntervalSince(startedAt) : nil,
+            volume: workout.totalVolume,
+            setCount: exercisesData.reduce(0) { $0 + $1.sets.filter(\.hasData).count },
+            exerciseCount: exercisesData.count,
+            personalRecords: newRecords
+        )
     }
 }
 
@@ -566,6 +515,8 @@ struct WorkoutDraft: Codable {
     var routineID: UUID?
     var notes: String
     var exercises: [WorkoutExerciseData]
+    /// When logging began (nil for drafts saved before this was tracked)
+    var startedAt: Date?
 
     private static let key = "workoutDraft"
 
@@ -581,339 +532,6 @@ struct WorkoutDraft: Codable {
 
     static func clear() {
         UserDefaults.standard.removeObject(forKey: key)
-    }
-}
-
-// Exercise entry view with sets
-struct ExerciseEntryView: View {
-    @Binding var exerciseEntry: WorkoutExerciseEntry
-    let previousData: WorkoutExerciseData?
-    /// Set during a deload week: suggestions are scaled to this percentage with about half the sets
-    var deloadPercent: Int? = nil
-    @FocusState.Binding var focusedField: Bool
-
-    var body: some View {
-        VStack(spacing: 12) {
-            // Deload guidance for this exercise
-            if let deloadPercent, let previous = previousData, !previous.sets.isEmpty {
-                Label {
-                    Text("Deload: \(DeloadService.deloadSetCount(from: previous.sets.count)) set\(DeloadService.deloadSetCount(from: previous.sets.count) == 1 ? "" : "s") at ↓\(deloadPercent)% of your last normal session")
-                } icon: {
-                    Image(systemName: "arrow.down.right")
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.recovery)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            // Previous workout preview
-            if let previous = previousData {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Last Session")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
-
-                    HStack(spacing: 4) {
-                        ForEach(previous.sets.prefix(3), id: \.id) { set in
-                            Button {
-                                addSetFromPrevious(set)
-                            } label: {
-                                Text(set.displayText)
-                                    .font(.caption)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.insetBackground, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        if previous.sets.count > 3 {
-                            Text("+\(previous.sets.count - 3)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 4)
-            }
-
-            // Sets
-            ForEach($exerciseEntry.sets) { $set in
-                HStack {
-                    SetEntryRow(
-                        set: $set,
-                        previousSet: previousSet(for: set),
-                        isDeloadSuggestion: deloadPercent != nil,
-                        focusedField: $focusedField
-                    )
-
-                    // Delete set button (only show if more than 1 set)
-                    if exerciseEntry.sets.count > 1 {
-                        Button(role: .destructive) {
-                            deleteSet(set)
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .accessibilityLabel("Remove set")
-                                .foregroundStyle(.red)
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                }
-            }
-
-            // Add Set Buttons (Repeat and Blank)
-            HStack(spacing: 12) {
-                // Repeat Set (left, primary)
-                Button {
-                    repeatSet()
-                } label: {
-                    Label("Repeat Set", systemImage: "arrow.counterclockwise.circle.fill")
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(exerciseEntry.sets.isEmpty)
-
-                // Add Blank Set (right, secondary)
-                Button {
-                    addSet()
-                } label: {
-                    Label("Add Set", systemImage: "plus.circle")
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-            }
-            .labelStyle(.titleOnly)
-
-            // Exercise Notes (only show if notes exist)
-            if let notes = exerciseEntry.notes, !notes.isEmpty {
-                TextField("Exercise notes", text: Binding(
-                    get: { exerciseEntry.notes ?? "" },
-                    set: { exerciseEntry.notes = $0.isEmpty ? nil : $0 }
-                ), axis: .vertical)
-                .lineLimit(2...4)
-                .font(.caption)
-            }
-        }
-    }
-
-    /// The matching set from last session (same position, or last session's final set
-    /// if this session has more sets), used for placeholders and quick fill
-    /// During a deload, only the first ~half of sets get suggestions, scaled down.
-    private func previousSet(for set: WorkoutSet) -> WorkoutSet? {
-        guard let previousSets = previousData?.sets, !previousSets.isEmpty else { return nil }
-        let index = exerciseEntry.sets.firstIndex { $0.id == set.id } ?? 0
-
-        if let deloadPercent {
-            guard index < DeloadService.deloadSetCount(from: previousSets.count) else { return nil }
-            return DeloadService.deloadSet(from: previousSets[min(index, previousSets.count - 1)], percent: deloadPercent)
-        }
-
-        return index < previousSets.count ? previousSets[index] : previousSets.last
-    }
-
-    private func addSet() {
-        let newSetNumber = exerciseEntry.sets.count + 1
-        HapticManager.shared.trigger(.light)
-        exerciseEntry.sets.append(WorkoutSet(setNumber: newSetNumber, weightsAndReps: [WeightRep(weight: 0, reps: 0)]))
-    }
-
-    private func repeatSet() {
-        guard let lastSet = exerciseEntry.sets.last else { return }
-        let newSetNumber = exerciseEntry.sets.count + 1
-        HapticManager.shared.trigger(.light)
-
-        // Copy all weight/rep pairs from the last set (including drop sets)
-        let copiedWeightsAndReps = lastSet.weightsAndReps.map { wr in
-            WeightRep(weight: wr.weight, reps: wr.reps)
-        }
-
-        exerciseEntry.sets.append(WorkoutSet(setNumber: newSetNumber, weightsAndReps: copiedWeightsAndReps))
-    }
-
-    private func addSetFromPrevious(_ previousSet: WorkoutSet) {
-        let newSetNumber = exerciseEntry.sets.count + 1
-        HapticManager.shared.trigger(.selection)
-
-        // Copy all weight/rep pairs from the previous set (including drop sets)
-        let copiedWeightsAndReps = previousSet.weightsAndReps.map { wr in
-            WeightRep(weight: wr.weight, reps: wr.reps)
-        }
-
-        exerciseEntry.sets.append(WorkoutSet(setNumber: newSetNumber, weightsAndReps: copiedWeightsAndReps))
-    }
-
-    private func deleteSet(_ set: WorkoutSet) {
-        HapticManager.shared.trigger(.light)
-        exerciseEntry.sets.removeAll { $0.id == set.id }
-        // Renumber remaining sets
-        exerciseEntry.sets = exerciseEntry.sets.enumerated().map { index, existingSet in
-            WorkoutSet(
-                setNumber: index + 1,
-                weightsAndReps: existingSet.weightsAndReps
-            )
-        }
-    }
-}
-
-// Individual set entry row with vertical drop sets
-struct SetEntryRow: View {
-    @Binding var set: WorkoutSet
-    /// Last session's equivalent set, shown as placeholders
-    var previousSet: WorkoutSet? = nil
-    /// Suggestions are deload values: shown in teal so they're clearly not normal weights
-    var isDeloadSuggestion: Bool = false
-    @FocusState.Binding var focusedField: Bool
-
-    private var suggestionColor: Color {
-        isDeloadSuggestion ? Color.recovery : Color(uiColor: .placeholderText)
-    }
-
-    /// Nothing entered for this set yet
-    private var isEmpty: Bool {
-        !set.weightsAndReps.contains { $0.weight > 0 || $0.reps > 0 }
-    }
-
-    /// Last session has values that can fill this set
-    private var canFillFromPrevious: Bool {
-        isEmpty && (previousSet?.weightsAndReps.contains { $0.weight > 0 || $0.reps > 0 } ?? false)
-    }
-
-    private func previousEntry(at index: Int) -> WeightRep? {
-        guard let entries = previousSet?.weightsAndReps, index < entries.count else { return nil }
-        return entries[index]
-    }
-
-    private func weightPlaceholder(at index: Int) -> String {
-        guard let weight = previousEntry(at: index)?.weight, weight > 0 else { return "kg" }
-        return TempusFormat.weight(weight)
-    }
-
-    private func repsPlaceholder(at index: Int) -> String {
-        guard let reps = previousEntry(at: index)?.reps, reps > 0 else { return "reps" }
-        return "\(reps)"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Main set and drop sets
-            ForEach(Array($set.weightsAndReps.enumerated()), id: \.element.id) { index, $weightRep in
-                HStack(spacing: 8) {
-                    // Set label - only show for first entry, indent for drops
-                    if index == 0 {
-                        Text("Set \(set.setNumber)")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.accent)
-                            .frame(width: 50, alignment: .leading)
-                    } else {
-                        HStack(spacing: 4) {
-                            Rectangle()
-                                .fill(.accent.opacity(0.3))
-                                .frame(width: 2, height: 20)
-                            Image(systemName: "arrow.turn.down.right")
-                                .font(.caption2)
-                                .foregroundStyle(.accent.opacity(0.6))
-                        }
-                        .frame(width: 50, alignment: .leading)
-                    }
-
-                    // Weight field
-                    TextField("", text: Binding(
-                        get: { weightRep.weight == 0 ? "" : TempusFormat.weight(weightRep.weight) },
-                        set: { newValue in
-                            weightRep.weight = Double(newValue.replacingOccurrences(of: ",", with: ".")) ?? 0
-                        }
-                    ), prompt: Text(weightPlaceholder(at: index)).foregroundStyle(previousEntry(at: index) != nil ? suggestionColor : Color(uiColor: .placeholderText)))
-                    .keyboardType(.decimalPad)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedField)
-                    .frame(width: 60)
-
-                    Image(systemName: "xmark")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-
-                    // Reps field
-                    TextField("", text: Binding(
-                        get: { weightRep.reps == 0 ? "" : "\(weightRep.reps)" },
-                        set: { newValue in
-                            weightRep.reps = Int(newValue) ?? 0
-                        }
-                    ), prompt: Text(repsPlaceholder(at: index)).foregroundStyle(previousEntry(at: index) != nil ? suggestionColor : Color(uiColor: .placeholderText)))
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedField)
-                    .frame(width: 50)
-
-                    // Fill this set with last session's values (shown as placeholders)
-                    if index == 0 && canFillFromPrevious {
-                        Button {
-                            fillFromPrevious()
-                        } label: {
-                            Image(systemName: "checkmark.circle")
-                                .foregroundStyle(isDeloadSuggestion ? Color.recovery : Color.accentColor)
-                                .symbolRenderingMode(.hierarchical)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(isDeloadSuggestion ? "Use deload values" : "Use last session's values")
-                    }
-
-                    // Delete drop set button (only for drops, not main set)
-                    if set.weightsAndReps.count > 1 && index > 0 {
-                        Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                removeWeightRep(weightRep)
-                            }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .accessibilityLabel("Remove drop set")
-                                .foregroundStyle(.red)
-                                .symbolRenderingMode(.hierarchical)
-                        }
-                        .buttonStyle(.borderless)
-                    }
-
-                    Spacer()
-                }
-            }
-
-            // Add Drop Set Button
-            Button {
-                addDropSet()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "plus.circle")
-                        .symbolRenderingMode(.hierarchical)
-                    Text("Add Drop")
-                        .font(.caption)
-                }
-                .foregroundStyle(.accent)
-            }
-            .buttonStyle(.borderless)
-            .padding(.leading, 50)
-        }
-    }
-
-    private func addDropSet() {
-        HapticManager.shared.trigger(.light)
-        set.weightsAndReps.append(WeightRep())
-    }
-
-    /// Copies last session's weight/reps (including drop sets) into this set
-    private func fillFromPrevious() {
-        guard let previousSet else { return }
-        HapticManager.shared.trigger(.selection)
-        withAnimation(.spring(response: 0.3)) {
-            set.weightsAndReps = previousSet.weightsAndReps.map { WeightRep(weight: $0.weight, reps: $0.reps) }
-        }
-    }
-
-    private func removeWeightRep(_ wr: WeightRep) {
-        // Don't allow deleting the last weight/rep entry
-        guard set.weightsAndReps.count > 1 else { return }
-        HapticManager.shared.trigger(.light)
-        set.weightsAndReps.removeAll { $0.id == wr.id }
     }
 }
 
