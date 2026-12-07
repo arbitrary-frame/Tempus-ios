@@ -28,6 +28,8 @@ struct WorkoutLoggingView: View {
     @State private var addedSuggestions: [RoutineSuggestion] = []
     @State private var skippedSuggestions: [RoutineSuggestion] = []
     @State private var showingRoutineSuggestions = true
+    /// Set when saving a routine workout that differs from its routine
+    @State private var pendingRoutineChanges: RoutineChanges?
     @FocusState private var focusedField: Bool
 
     // Track if name was from routine to auto-update it
@@ -240,9 +242,27 @@ struct WorkoutLoggingView: View {
 
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        saveWorkout()
+                        requestSave()
                     }
                     .disabled(workoutExercises.isEmpty || workoutName.isEmpty)
+                    .alert(
+                        "Update \(sourceRoutine?.name ?? "Routine")?",
+                        isPresented: Binding(
+                            get: { pendingRoutineChanges != nil },
+                            set: { if !$0 { pendingRoutineChanges = nil } }
+                        ),
+                        presenting: pendingRoutineChanges
+                    ) { changes in
+                        Button("Update Routine") {
+                            saveWorkout(updatingRoutineWith: changes)
+                        }
+                        Button("Save Workout Only") {
+                            saveWorkout()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { changes in
+                        Text("This workout differs from the routine:\n\n\(changes.summary)\n\nUpdate the routine to match what you did?")
+                    }
                 }
             }
             .sheet(isPresented: $showingExercisePicker) {
@@ -394,7 +414,23 @@ struct WorkoutLoggingView: View {
         }
     }
 
-    private func saveWorkout() {
+    /// For routine workouts that differ from the routine, ask whether to update it first
+    private func requestSave() {
+        if let routine = sourceRoutine,
+           let changes = WorkoutSuggestionService.routineChanges(for: routine, entries: workoutExercises) {
+            pendingRoutineChanges = changes
+        } else {
+            saveWorkout()
+        }
+    }
+
+    /// Saves the workout, optionally updating the routine to the logged exercises in one save
+    private func saveWorkout(updatingRoutineWith changes: RoutineChanges? = nil) {
+        if let changes, let routine = sourceRoutine {
+            let library = Dictionary(allExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            routine.setExercises(changes.loggedOrder.compactMap { library[$0] })
+        }
+
         let workout = WorkoutEntry(
             name: workoutName,
             date: workoutDate,
@@ -541,7 +577,7 @@ struct ExerciseEntryView: View {
             // Sets
             ForEach($exerciseEntry.sets) { $set in
                 HStack {
-                    SetEntryRow(set: $set, focusedField: $focusedField)
+                    SetEntryRow(set: $set, previousSet: previousSet(for: set), focusedField: $focusedField)
 
                     // Delete set button (only show if more than 1 set)
                     if exerciseEntry.sets.count > 1 {
@@ -593,6 +629,14 @@ struct ExerciseEntryView: View {
         }
     }
 
+    /// The matching set from last session (same position, or last session's final set
+    /// if this session has more sets), used for placeholders and quick fill
+    private func previousSet(for set: WorkoutSet) -> WorkoutSet? {
+        guard let previousSets = previousData?.sets, !previousSets.isEmpty else { return nil }
+        let index = exerciseEntry.sets.firstIndex { $0.id == set.id } ?? 0
+        return index < previousSets.count ? previousSets[index] : previousSets.last
+    }
+
     private func addSet() {
         let newSetNumber = exerciseEntry.sets.count + 1
         HapticManager.shared.trigger(.light)
@@ -640,7 +684,34 @@ struct ExerciseEntryView: View {
 // Individual set entry row with vertical drop sets
 struct SetEntryRow: View {
     @Binding var set: WorkoutSet
+    /// Last session's equivalent set, shown as placeholders
+    var previousSet: WorkoutSet? = nil
     @FocusState.Binding var focusedField: Bool
+
+    /// Nothing entered for this set yet
+    private var isEmpty: Bool {
+        !set.weightsAndReps.contains { $0.weight > 0 || $0.reps > 0 }
+    }
+
+    /// Last session has values that can fill this set
+    private var canFillFromPrevious: Bool {
+        isEmpty && (previousSet?.weightsAndReps.contains { $0.weight > 0 || $0.reps > 0 } ?? false)
+    }
+
+    private func previousEntry(at index: Int) -> WeightRep? {
+        guard let entries = previousSet?.weightsAndReps, index < entries.count else { return nil }
+        return entries[index]
+    }
+
+    private func weightPlaceholder(at index: Int) -> String {
+        guard let weight = previousEntry(at: index)?.weight, weight > 0 else { return "kg" }
+        return ExerciseHistoryView.formatWeight(weight)
+    }
+
+    private func repsPlaceholder(at index: Int) -> String {
+        guard let reps = previousEntry(at: index)?.reps, reps > 0 else { return "reps" }
+        return "\(reps)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -666,7 +737,7 @@ struct SetEntryRow: View {
                     }
 
                     // Weight field
-                    TextField("kg", text: Binding(
+                    TextField(weightPlaceholder(at: index), text: Binding(
                         get: { weightRep.weight == 0 ? "" : "\(weightRep.weight)" },
                         set: { newValue in
                             weightRep.weight = Double(newValue.replacingOccurrences(of: ",", with: ".")) ?? 0
@@ -682,7 +753,7 @@ struct SetEntryRow: View {
                         .foregroundStyle(.secondary)
 
                     // Reps field
-                    TextField("reps", text: Binding(
+                    TextField(repsPlaceholder(at: index), text: Binding(
                         get: { weightRep.reps == 0 ? "" : "\(weightRep.reps)" },
                         set: { newValue in
                             weightRep.reps = Int(newValue) ?? 0
@@ -692,6 +763,19 @@ struct SetEntryRow: View {
                     .textFieldStyle(.roundedBorder)
                     .focused($focusedField)
                     .frame(width: 50)
+
+                    // Fill this set with last session's values (shown as placeholders)
+                    if index == 0 && canFillFromPrevious {
+                        Button {
+                            fillFromPrevious()
+                        } label: {
+                            Image(systemName: "checkmark.circle")
+                                .foregroundStyle(.accent)
+                                .symbolRenderingMode(.hierarchical)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Use last session's values")
+                    }
 
                     // Delete drop set button (only for drops, not main set)
                     if set.weightsAndReps.count > 1 && index > 0 {
@@ -731,6 +815,15 @@ struct SetEntryRow: View {
     private func addDropSet() {
         HapticManager.shared.trigger(.light)
         set.weightsAndReps.append(WeightRep())
+    }
+
+    /// Copies last session's weight/reps (including drop sets) into this set
+    private func fillFromPrevious() {
+        guard let previousSet else { return }
+        HapticManager.shared.trigger(.selection)
+        withAnimation(.spring(response: 0.3)) {
+            set.weightsAndReps = previousSet.weightsAndReps.map { WeightRep(weight: $0.weight, reps: $0.reps) }
+        }
     }
 
     private func removeWeightRep(_ wr: WeightRep) {

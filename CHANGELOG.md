@@ -4,6 +4,20 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Last Session Pre-fill and Routine Updates] - 2026-12-05
+
+**Added:**
+- **Last Session Placeholders** in empty sets
+  - Weight and reps fields show last session's values in grey (matched by set position; extra sets use last session's final set)
+  - Drop sets show their matching drop values
+  - ✓ button on empty sets fills in last session's values, including drop sets
+- **"Update Routine?" Prompt** when saving a workout started from a routine
+  - Compares the exercises actually logged with the routine
+  - Lists exercises added, skipped and whether the order changed
+  - "Update Routine" sets the routine to what you logged, in the order you did it; "Save Workout Only" leaves it unchanged
+  - Routine and workout are saved together and roll back together on failure
+  - No prompt when the workout matches the routine or for Quick Log workouts
+
 ### [Smart Workout Suggestions] - 2026-12-05
 
 **Added:**
