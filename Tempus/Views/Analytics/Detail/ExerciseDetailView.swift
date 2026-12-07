@@ -65,7 +65,7 @@ struct ExerciseDetailView: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 6)
-                            .background(.regularMaterial, in: Capsule())
+                            .background(Color.insetBackground, in: Capsule())
                     }
                     .padding(.top)
 
@@ -76,7 +76,7 @@ struct ExerciseDetailView: View {
                             value: "\(frequency)",
                             subtitle: "workouts",
                             icon: "calendar",
-                            color: .blue
+                            color: .secondary
                         )
 
                         QuickStatCard(
@@ -84,7 +84,7 @@ struct ExerciseDetailView: View {
                             value: "\(totalSets)",
                             subtitle: "performed",
                             icon: "list.bullet",
-                            color: .green
+                            color: .positive
                         )
 
                         QuickStatCard(
@@ -92,7 +92,7 @@ struct ExerciseDetailView: View {
                             value: "\(personalRecords.count)",
                             subtitle: "achieved",
                             icon: "trophy.fill",
-                            color: .orange
+                            color: .accentColor
                         )
                     }
                     .padding(.horizontal)
@@ -135,6 +135,7 @@ struct ExerciseDetailView: View {
                 }
                 .padding(.bottom, 20)
             }
+            .background(Color.appBackground)
             .navigationTitle("Exercise Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -143,6 +144,7 @@ struct ExerciseDetailView: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
+                            .accessibilityLabel("Close")
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(.secondary)
                     }
@@ -180,8 +182,7 @@ struct QuickStatCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.05), radius: 4, x: 0, y: 2)
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
     }
 }
 
@@ -194,7 +195,7 @@ struct AverageStatCard: View {
         HStack {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.accent)
                 .symbolRenderingMode(.hierarchical)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -209,8 +210,7 @@ struct AverageStatCard: View {
             Spacer()
         }
         .padding()
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.05), radius: 4, x: 0, y: 2)
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
     }
 }
 
@@ -230,7 +230,7 @@ struct PRTimelineRow: View {
             // PR badge
             ZStack {
                 Circle()
-                    .fill(.green.opacity(0.2))
+                    .fill(Color.positive.opacity(0.2))
                     .frame(width: 40, height: 40)
                 Text("🏆")
                     .font(.title3)
@@ -266,13 +266,14 @@ struct PRTimelineRow: View {
                         showingInfo = true
                     } label: {
                         Image(systemName: "info.circle")
+                            .accessibilityLabel("About estimated one-rep max")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                 }
                 Text(String(format: "%.1fkg", pr.estimatedOneRM))
                     .font(.caption.bold())
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(.secondary)
             }
             .popover(isPresented: $showingInfo, arrowEdge: .top) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -299,8 +300,7 @@ struct PRTimelineRow: View {
             }
         }
         .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.05), radius: 4, x: 0, y: 2)
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
     }
 }
 

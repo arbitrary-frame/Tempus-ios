@@ -59,13 +59,14 @@ struct PersonalRecordsListView: View {
                                 }
                                 .padding(.horizontal)
                                 .padding(.vertical, 8)
-                                .background(.ultraThinMaterial)
+                                .background(Color.appBackground)
                             }
                         }
                     }
                     .padding(.top)
                 }
             }
+            .background(Color.appBackground)
             .navigationTitle("Personal Records")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -74,6 +75,7 @@ struct PersonalRecordsListView: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
+                            .accessibilityLabel("Close")
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(.secondary)
                     }
@@ -110,10 +112,6 @@ struct PRDetailRow: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16)
-                .fill(.ultraThinMaterial)
-                .shadow(color: .black.opacity(0.08), radius: 6, x: 0, y: 3)
-
             VStack(spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
@@ -141,7 +139,7 @@ struct PRDetailRow: View {
                         HStack(spacing: 4) {
                             Text("\(Int(prGroup.latestPR.weight))")
                                 .font(.title3.bold())
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.accent)
                             Text("kg")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -150,7 +148,7 @@ struct PRDetailRow: View {
                                 .foregroundStyle(.tertiary)
                             Text("\(prGroup.latestPR.reps)")
                                 .font(.title3.bold())
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.accent)
                         }
                         Text("Best Set")
                             .font(.caption2)
@@ -166,7 +164,7 @@ struct PRDetailRow: View {
                         HStack(spacing: 4) {
                             Text(estimated1RM)
                                 .font(.title3.bold())
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(.secondary)
                             Text("kg")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -180,6 +178,7 @@ struct PRDetailRow: View {
                                 showingInfo = true
                             } label: {
                                 Image(systemName: "info.circle")
+                                    .accessibilityLabel("About estimated one-rep max")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -217,7 +216,7 @@ struct PRDetailRow: View {
                     VStack(spacing: 4) {
                         Text("\(prGroup.totalPRs)")
                             .font(.title3.bold())
-                            .foregroundStyle(.green)
+                            .foregroundStyle(.positive)
                         Text("Total PRs")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -225,7 +224,8 @@ struct PRDetailRow: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tempusCard(padding: 16)
         }
     }
 }

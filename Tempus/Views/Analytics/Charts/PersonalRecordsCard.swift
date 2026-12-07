@@ -22,10 +22,6 @@ struct PersonalRecordsCard: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(.ultraThinMaterial)
-                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
-
             VStack(alignment: .leading, spacing: 16) {
                 // Header (tappable)
                 HStack {
@@ -42,7 +38,7 @@ struct PersonalRecordsCard: View {
                     Spacer()
 
                     Text("🏆")
-                        .font(.system(size: 32))
+                        .font(.largeTitle)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -84,11 +80,12 @@ struct PersonalRecordsCard: View {
                             Image(systemName: "chevron.right")
                                 .font(.caption)
                         }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.accent)
                     }
                 }
             }
-            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tempusCard(padding: 20)
         }
         .sheet(isPresented: $showingAllPRs) {
             PersonalRecordsListView(workouts: workouts, exercises: exercises)
@@ -124,15 +121,15 @@ struct PRRow: View {
             // PR details
             VStack(alignment: .trailing, spacing: 4) {
                 HStack(spacing: 4) {
-                    Text("\(Int(prGroup.latestPR.weight))kg")
+                    Text("\(TempusFormat.weight(prGroup.latestPR.weight))kg")
                         .font(.subheadline.bold())
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.accent)
                     Text("×")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text("\(prGroup.latestPR.reps)")
                         .font(.subheadline.bold())
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.accent)
                 }
 
                 Text(formattedDate)
@@ -141,7 +138,7 @@ struct PRRow: View {
             }
         }
         .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
     }
 }
 

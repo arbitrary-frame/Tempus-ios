@@ -233,7 +233,7 @@ struct VolumeProgressionCard: View {
                 if DeloadService.isDeloadWeek(selectedDate, raw: deloadWeeksRaw) {
                     Text("Deload week")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(.recovery)
                 }
                 // Show week-on-week change if not first week
                 if index > 0 {
@@ -241,21 +241,16 @@ struct VolumeProgressionCard: View {
                     let change = dataPoint.totalVolume - previousVolume
                     Text(formatWeightChange(Int(change)))
                         .font(.caption2)
-                        .foregroundStyle(change > 0 ? .green : .secondary)
+                        .foregroundStyle(change > 0 ? .positive : .secondary)
                 }
             }
             .padding(8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            .shadow(radius: 2)
+            .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         }
     }
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(.ultraThinMaterial)
-                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
-
             VStack(alignment: .leading, spacing: 16) {
                 // Header
                 HStack {
@@ -283,11 +278,11 @@ struct VolumeProgressionCard: View {
                                 } label: {
                                     Text(range.rawValue)
                                         .font(.caption2.bold())
-                                        .foregroundStyle(selectedRange == range ? .orange : .secondary)
+                                        .foregroundStyle(selectedRange == range ? Color.accentColor : .secondary)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
                                         .background(
-                                            selectedRange == range ? Color.orange.opacity(0.15) : Color.clear,
+                                            selectedRange == range ? Color.accentColor.opacity(0.15) : Color.clear,
                                             in: Capsule()
                                         )
                                 }
@@ -326,7 +321,7 @@ struct VolumeProgressionCard: View {
                                 // Volume legend item
                                 HStack(spacing: 4) {
                                     Circle()
-                                        .fill(.orange)
+                                        .fill(Color.accentColor)
                                         .frame(width: 8, height: 8)
                                     Text("Volume")
                                         .font(.caption2)
@@ -337,7 +332,7 @@ struct VolumeProgressionCard: View {
                                 if !deloadWeeksInRange.isEmpty {
                                     HStack(spacing: 4) {
                                         RoundedRectangle(cornerRadius: 2)
-                                            .fill(Color.teal.opacity(0.3))
+                                            .fill(Color.recovery.opacity(0.3))
                                             .frame(width: 10, height: 10)
                                         Text("Deload")
                                             .font(.caption2)
@@ -368,7 +363,7 @@ struct VolumeProgressionCard: View {
                                     xStart: .value("Deload start", weekStart),
                                     xEnd: .value("Deload end", Calendar.current.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart)
                                 )
-                                .foregroundStyle(Color.teal.opacity(0.15))
+                                .foregroundStyle(Color.recovery.opacity(0.15))
                             }
 
                             // Main line: Weekly total volume
@@ -377,12 +372,12 @@ struct VolumeProgressionCard: View {
                                     x: .value("Week", dataPoint.weekStart, unit: .weekOfYear),
                                     y: .value("Volume", dataPoint.totalVolume)
                                 )
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.accent)
                                 .lineStyle(StrokeStyle(lineWidth: 3))
-                                .interpolationMethod(.catmullRom)
+                                .interpolationMethod(.monotone)
                                 .symbol {
                                     Circle()
-                                        .fill(.orange)
+                                        .fill(Color.accentColor)
                                         .frame(width: 8, height: 8)
                                 }
                             }
@@ -428,27 +423,17 @@ struct VolumeProgressionCard: View {
                     }
                 }
             }
-            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tempusCard(padding: 20)
         }
     }
 
     private func formatVolume(_ volume: Double) -> String {
-        let kg = Int(volume)
-        if kg >= 1000 {
-            return String(format: "%.1fk", Double(kg) / 1000.0)
-        }
-        return "\(kg)"
+        TempusFormat.volume(volume)
     }
 
     private func formatWeightChange(_ change: Int) -> String {
-        let absChange = abs(change)
-        let prefix = change >= 0 ? "+" : "-"
-
-        if absChange >= 1000 {
-            return String(format: "%@%.1fk", prefix, Double(absChange) / 1000.0)
-        }
-
-        return "\(prefix)\(absChange)"
+        TempusFormat.volumeChange(Double(change))
     }
 }
 

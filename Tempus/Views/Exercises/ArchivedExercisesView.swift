@@ -94,7 +94,7 @@ struct ArchivedExercisesView: View {
                                         } label: {
                                             Label("Restore", systemImage: "arrow.uturn.backward")
                                         }
-                                        .tint(.green)
+                                        .tint(.positive)
 
                                         // Only show delete if exercise hasn't been used
                                         if !isExerciseUsed(exercise) {

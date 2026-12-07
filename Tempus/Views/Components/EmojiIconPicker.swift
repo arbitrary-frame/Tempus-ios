@@ -26,7 +26,7 @@ struct EmojiIconPicker: View {
             }
         }
         .frame(width: 44, height: 44)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .sheet(isPresented: $showingPicker) {
             EmojiPickerSheet(selectedEmoji: $selectedEmoji)
                 .presentationDetents([.medium, .large])

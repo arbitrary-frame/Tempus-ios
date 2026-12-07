@@ -95,6 +95,7 @@ struct WorkoutsListView: View {
                     )
                 }
             }
+            .background(Color.appBackground)
             .navigationTitle(currentGreeting)
             .navigationBarTitleDisplayMode(.large)
             .onAppear {
@@ -108,6 +109,7 @@ struct WorkoutsListView: View {
                         showingCalendar = true
                     } label: {
                         Image(systemName: "calendar")
+                            .accessibilityLabel("Workout calendar")
                     }
 
                     Menu {
@@ -134,6 +136,7 @@ struct WorkoutsListView: View {
                         }
                     } label: {
                         Image(systemName: "plus")
+                            .accessibilityLabel("New workout")
                     }
                 }
             }
@@ -321,7 +324,11 @@ struct WorkoutsListContent: View {
                             deloadWeeksRaw = DeloadService.settingDeload(true, forWeekOf: Date(), raw: deloadWeeksRaw)
                         }
                     }
+                    .tempusCard()
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                .listRowSeparator(.hidden)
             } else if isDisplayedWeekDeload {
                 Section {
                     Label {
@@ -329,11 +336,16 @@ struct WorkoutsListContent: View {
                             .font(.subheadline)
                     } icon: {
                         Image(systemName: "arrow.down.right.circle.fill")
-                            .foregroundStyle(.teal)
+                            .foregroundStyle(.recovery)
                             .symbolRenderingMode(.hierarchical)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Spacing.md)
+                    .background(Color.recovery.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 }
-                .listRowBackground(Color.teal.opacity(0.12))
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                .listRowSeparator(.hidden)
             }
 
             // Week Navigation as header (scrolls with list, buttons use callbacks!)
@@ -344,9 +356,10 @@ struct WorkoutsListContent: View {
                         onWeekOffsetChange(weekOffset - 1)
                     } label: {
                         Image(systemName: "chevron.left.circle.fill")
+                            .accessibilityLabel("Previous week")
                             .font(.title3)
                             .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.accent)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -363,7 +376,7 @@ struct WorkoutsListContent: View {
                     } label: {
                         Text(weekLabel)
                             .font(.subheadline.bold())
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.accent)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -375,9 +388,10 @@ struct WorkoutsListContent: View {
                         onWeekOffsetChange(weekOffset + 1)
                     } label: {
                         Image(systemName: "chevron.right.circle.fill")
+                            .accessibilityLabel("Next week")
                             .font(.title3)
                             .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.accent)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -415,6 +429,7 @@ struct WorkoutsListContent: View {
                     }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowSeparator(.hidden)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             onDeleteWorkout(workout)
@@ -426,6 +441,7 @@ struct WorkoutsListContent: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .background(Color.appBackground)
         .id(weekOffset)  // Force rebuild when weekOffset changes
     }
 }
@@ -439,11 +455,7 @@ struct WeeklyStatsWithRing: View {
     let weekOnWeekWeightChange: Double?
 
     private var formattedWeight: String {
-        let kg = Int(totalWeight)
-        if kg >= 1000 {
-            return String(format: "%.1fk", Double(kg) / 1000.0)
-        }
-        return "\(kg)"
+        TempusFormat.volume(totalWeight)
     }
 
     private var progress: Double {
@@ -487,7 +499,7 @@ struct WeeklyStatsWithRing: View {
                     value: formattedWeight,
                     label: "kg",
                     icon: "dumbbell.fill",
-                    accentColor: .orange,
+                    accentColor: .accentColor,
                     absoluteChange: weightChangeAbsolute
                 )
                 .frame(maxWidth: .infinity)
@@ -496,59 +508,6 @@ struct WeeklyStatsWithRing: View {
     }
 }
 
-// Simplified stats card for rebuilt view (kept for backward compatibility)
-struct SimpleStatsCard: View {
-    let workoutCount: Int
-    let exerciseCount: Int
-    let totalWeight: Double
-    let weeklyGoal: Int
-
-    private var formattedWeight: String {
-        let kg = Int(totalWeight)
-        if kg >= 1000 {
-            return String(format: "%.1fk", Double(kg) / 1000.0)
-        }
-        return "\(kg)"
-    }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 4) {
-                Image(systemName: "chart.bar.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("Week Summary")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-
-            HStack(spacing: 8) {
-                StatBubble(
-                    value: "\(workoutCount)/\(weeklyGoal)",
-                    label: "Workouts",
-                    icon: "figure.strengthtraining.traditional"
-                )
-                .frame(maxWidth: .infinity)
-
-                StatBubble(
-                    value: "\(exerciseCount)",
-                    label: "Exercises",
-                    icon: "list.bullet.clipboard"
-                )
-                .frame(maxWidth: .infinity)
-
-                StatBubble(
-                    value: formattedWeight,
-                    label: "kg",
-                    icon: "dumbbell.fill",
-                    accentColor: .orange
-                )
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-}
 struct WorkoutCardView: View {
     let workout: WorkoutEntry
     @State private var isPressed = false
@@ -584,20 +543,11 @@ struct WorkoutCardView: View {
     }
 
     var formattedWeight: String {
-        let kg = Int(workout.totalVolume)
-        if kg >= 1000 {
-            return String(format: "%.1fk", Double(kg) / 1000.0)
-        }
-        return "\(kg)"
+        TempusFormat.volume(workout.totalVolume)
     }
 
     var body: some View {
         ZStack {
-            // Liquid Glass background with depth
-            RoundedRectangle(cornerRadius: 20)
-                .fill(.ultraThinMaterial)
-                .shadow(color: .black.opacity(0.1), radius: isPressed ? 2 : 8, x: 0, y: isPressed ? 1 : 4)
-
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     // Show routine emoji if workout created from routine, otherwise default icon
@@ -623,7 +573,7 @@ struct WorkoutCardView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
+                        .background(Color.insetBackground, in: Capsule())
 
                         // Weight badge
                         HStack(spacing: 4) {
@@ -634,7 +584,7 @@ struct WorkoutCardView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
+                        .background(Color.insetBackground, in: Capsule())
                     }
                 }
 
@@ -653,80 +603,14 @@ struct WorkoutCardView: View {
                     }
                 }
             }
-            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tempusCard(padding: Spacing.lg)
         }
         .scaleEffect(isPressed ? 0.98 : 1.0)
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
         .onLongPressGesture(minimumDuration: .infinity, maximumDistance: .infinity, pressing: { pressing in
             isPressed = pressing
         }, perform: {})
-    }
-}
-
-// Workout Statistics Card
-struct WorkoutStatsCard: View {
-    let workoutsThisWeek: Int
-    let totalExercises: Int
-    let totalWeight: Double
-    let exercisesAbsoluteChange: Int?
-    let weightChangePercentage: Double?
-    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
-
-    var formattedWeight: String {
-        let kg = Int(totalWeight)
-        if kg >= 1000 {
-            return String(format: "%.1fk", Double(kg) / 1000.0)
-        }
-        return "\(kg)"
-    }
-
-    var progress: Double {
-        guard weeklyWorkoutGoal > 0 else { return 0 }
-        return min(Double(workoutsThisWeek) / Double(weeklyWorkoutGoal), 1.0)
-    }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 4) {
-                Image(systemName: "chart.bar.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .symbolRenderingMode(.hierarchical)
-                Text("This Week")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-
-            HStack(spacing: 8) {
-                // Circular Progress Ring
-                WeeklyGoalRing(
-                    workoutsCompleted: workoutsThisWeek,
-                    weeklyGoal: weeklyWorkoutGoal,
-                    progress: progress
-                )
-                .frame(maxWidth: .infinity)
-
-                // Exercises count
-                StatBubble(
-                    value: "\(totalExercises)",
-                    label: "Exercises",
-                    icon: "list.bullet.clipboard",
-                    absoluteChange: exercisesAbsoluteChange
-                )
-                .frame(maxWidth: .infinity)
-
-                // Weight stat
-                StatBubble(
-                    value: formattedWeight,
-                    label: "kg",
-                    icon: "dumbbell.fill",
-                    accentColor: .orange,
-                    changePercentage: weightChangePercentage
-                )
-                .frame(maxWidth: .infinity)
-            }
-        }
     }
 }
 
@@ -754,7 +638,7 @@ struct WeeklyGoalRing: View {
                 Circle()
                     .trim(from: 0, to: animatedProgress)
                     .stroke(
-                        workoutsCompleted >= weeklyGoal ? Color.green : Color.accentColor,
+                        workoutsCompleted >= weeklyGoal ? Color.positive : Color.accentColor,
                         style: StrokeStyle(lineWidth: 4, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
@@ -775,7 +659,7 @@ struct WeeklyGoalRing: View {
 
             // Value below ring (like other stat bubbles)
             Text("\(workoutsCompleted)/\(weeklyGoal)")
-                .font(.title2.bold())
+                .font(.metric())
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -790,7 +674,7 @@ struct WeeklyGoalRing: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .padding(.horizontal, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
         .onAppear {
             animatedProgress = progress
             checkForGoalReached()
@@ -866,7 +750,7 @@ struct StatBubble: View {
                     .frame(height: 50)
 
                 Text(value)
-                    .font(.title2.bold())
+                    .font(.metric())
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -884,98 +768,37 @@ struct StatBubble: View {
             if let percentage = changePercentage {
                 HStack(spacing: 2) {
                     Image(systemName: percentage >= 0 ? "arrow.up" : "arrow.down")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.caption2.weight(.heavy))
                     Text(String(format: "%.1f%%", abs(percentage)))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(percentage >= 0 ? .green : .secondary)
+                .foregroundStyle(percentage >= 0 ? .positive : .secondary)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
                 .background(
-                    (percentage >= 0 ? Color.green.opacity(0.15) : Color.secondary.opacity(0.1)),
+                    (percentage >= 0 ? Color.positive.opacity(0.15) : Color.secondary.opacity(0.1)),
                     in: Capsule()
                 )
                 .padding(6)
             } else if let absolute = absoluteChange {
                 HStack(spacing: 2) {
                     Image(systemName: absolute >= 0 ? "arrow.up" : "arrow.down")
-                        .font(.system(size: 8, weight: .bold))
-                    Text(formatWeightChange(absolute))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.caption2.weight(.heavy))
+                    Text(TempusFormat.volumeChange(Double(absolute)))
+                        .font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(absolute >= 0 ? .green : .secondary)
+                .foregroundStyle(absolute >= 0 ? .positive : .secondary)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
                 .background(
-                    (absolute >= 0 ? Color.green.opacity(0.15) : Color.secondary.opacity(0.1)),
+                    (absolute >= 0 ? Color.positive.opacity(0.15) : Color.secondary.opacity(0.1)),
                     in: Capsule()
                 )
                 .padding(6)
             }
         }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
     }
-}
-
-// Week navigation component extracted to avoid Section state issues
-struct WeekNavigationView: View {
-    let weekLabel: String
-    @Binding var weekOffset: Int
-
-    var body: some View {
-        HStack {
-            Button {
-                HapticManager.shared.trigger(.light)
-                weekOffset -= 1
-            } label: {
-                Image(systemName: "chevron.left.circle.fill")
-                    .font(.title3)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.primary)
-            }
-
-            Spacer()
-
-            // Tappable label to return to this week
-            Button {
-                if weekOffset != 0 {
-                    HapticManager.shared.trigger(.light)
-                    weekOffset = 0
-                }
-            } label: {
-                Text(weekLabel)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.primary)
-            }
-
-            Spacer()
-
-            Button {
-                HapticManager.shared.trigger(.light)
-                weekOffset += 1
-            } label: {
-                Image(systemName: "chevron.right.circle.fill")
-                    .font(.title3)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.primary)
-            }
-            .disabled(weekOffset >= 0)  // Can't go to future weeks
-            .opacity(weekOffset >= 0 ? 0.3 : 1.0)
-        }
-        .padding(.vertical, 8)
-    }
-}
-
-// Helper function to format weight change values
-private func formatWeightChange(_ change: Int) -> String {
-    let absChange = abs(change)
-    let prefix = change >= 0 ? "+" : "-"
-
-    if absChange >= 1000 {
-        return String(format: "%@%.1fk", prefix, Double(absChange) / 1000.0)
-    }
-
-    return "\(prefix)\(absChange)"
 }
 
 #Preview {
@@ -998,7 +821,7 @@ struct DeloadPromptRow: View {
         HStack(spacing: 12) {
             Image(systemName: "arrow.down.right.circle")
                 .font(.title3)
-                .foregroundStyle(.teal)
+                .foregroundStyle(.recovery)
                 .symbolRenderingMode(.hierarchical)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -1014,7 +837,7 @@ struct DeloadPromptRow: View {
             Button("Deload", action: onStartDeload)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .tint(.teal)
+                .tint(.recovery)
         }
     }
 }

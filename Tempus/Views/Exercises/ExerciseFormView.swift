@@ -108,13 +108,14 @@ struct ExerciseFormView: View {
                                                 }
                                             } label: {
                                                 Image(systemName: "xmark.circle.fill")
+                                                    .accessibilityLabel("Remove tag")
                                                     .font(.caption)
                                                     .symbolRenderingMode(.hierarchical)
                                             }
                                         }
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
-                                        .background(.regularMaterial, in: Capsule())
+                                        .background(Color.insetBackground, in: Capsule())
                                         .transition(.scale.combined(with: .opacity))
                                     }
                                 }
@@ -207,6 +208,7 @@ struct ExerciseFormView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")
+                                .accessibilityLabel("More options")
                         }
                     }
                 }

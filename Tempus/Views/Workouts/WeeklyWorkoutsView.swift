@@ -40,6 +40,7 @@ struct WeeklyWorkoutsView: View {
                     weekOffset -= 1
                 } label: {
                     Image(systemName: "chevron.left.circle.fill")
+                        .accessibilityLabel("Previous week")
                         .font(.title2)
                 }
 
@@ -54,6 +55,7 @@ struct WeeklyWorkoutsView: View {
                     weekOffset += 1
                 } label: {
                     Image(systemName: "chevron.right.circle.fill")
+                        .accessibilityLabel("Next week")
                         .font(.title2)
                 }
             }

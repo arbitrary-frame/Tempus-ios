@@ -123,6 +123,7 @@ struct RoutineSuggestionsBanner: View {
                 onDismiss()
             } label: {
                 Image(systemName: "xmark.circle.fill")
+                    .accessibilityLabel("Dismiss suggestions")
                     .foregroundStyle(.secondary)
                     .symbolRenderingMode(.hierarchical)
             }

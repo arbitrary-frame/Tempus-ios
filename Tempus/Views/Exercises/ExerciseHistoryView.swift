@@ -237,7 +237,7 @@ struct ExerciseHistoryView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                            .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                         }
                 }
             }
@@ -302,7 +302,7 @@ struct ExerciseHistoryView: View {
                         .font(.caption)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(Color.insetBackground, in: Capsule())
                 }
             }
 
@@ -317,8 +317,8 @@ struct ExerciseHistoryView: View {
 
     private func changeBadge(_ change: Double) -> some View {
         let (icon, color): (String, Color) = {
-            if change > 0 { return ("arrow.up", .green) }
-            if change < 0 { return ("arrow.down", .orange) }
+            if change > 0 { return ("arrow.up", .positive) }
+            if change < 0 { return ("arrow.down", .secondary) }
             return ("equal", .secondary)
         }()
 
@@ -358,7 +358,7 @@ struct ExerciseHistoryView: View {
                             .font(.caption)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(.regularMaterial, in: Capsule())
+                            .background(Color.insetBackground, in: Capsule())
                     }
                 }
                 .padding(.vertical, 4)
@@ -402,7 +402,7 @@ private struct HistoryStatTile: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .padding(.horizontal, 6)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
     }
 }
 

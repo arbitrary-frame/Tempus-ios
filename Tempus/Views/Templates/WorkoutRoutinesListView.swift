@@ -53,7 +53,7 @@ struct WorkoutRoutinesListView: View {
                                 .padding()
                                 .background(Color.accentColor)
                                 .foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
                             }
 
                             Button {
@@ -67,8 +67,8 @@ struct WorkoutRoutinesListView: View {
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                .background(.regularMaterial)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .background(Color.cardBackground)
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
                             }
                         }
                         .padding(.horizontal, 40)
@@ -89,10 +89,11 @@ struct WorkoutRoutinesListView: View {
                             }
                             .buttonStyle(.plain)
                             .listRowBackground(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(.ultraThinMaterial)
-                                    .padding(.vertical, 2)
+                                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                                    .fill(Color.cardBackground)
+                                    .padding(.vertical, 4)
                             )
+                            .listRowSeparator(.hidden)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
                                     routineToDelete = routine
@@ -135,6 +136,7 @@ struct WorkoutRoutinesListView: View {
                         }
                     } label: {
                         Image(systemName: "plus")
+                            .accessibilityLabel("Add routine")
                     }
                 }
             }
@@ -186,13 +188,13 @@ struct RoutineRowView: View {
                 Text(emoji)
                     .font(.title2)
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             } else {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.title3)
                     .foregroundStyle(.secondary)
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             }
 
             VStack(alignment: .leading, spacing: 4) {
