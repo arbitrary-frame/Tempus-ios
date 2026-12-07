@@ -220,9 +220,9 @@ Each phase is one feature branch and PR from `master`, in this order. Items mark
 - [x] Deep link (`tempus://workouts`) and onboarding hand-off moved to `AppTab`.
 
 ### Phase 2: Logger redesign (`feature/logger-redesign`)
-- [x] `ExerciseCardSection`: one inset-grouped card per exercise. It has a header with a "⋯" menu (Lift History, Add Note, Remove Exercise), last-session chips, column headings and pill numeric fields with ghost values.
+- [x] `ExerciseCardSection`: one inset-grouped card per exercise. Tapping the name opens Lift History, the trash icon removes the exercise in one tap, and long-pressing the header gives Add Note. The card also has last-session chips, column headings and pill numeric fields with ghost values.
 - [x] `WorkoutSet.isCompleted`: decodes as `true` for existing data and is included in drafts and import/export. The ✓ fills in ghost values, ticks the set, tints the row and plays a haptic.
-- [x] Each set is its own row, so you can swipe to delete it. The long-press menu has Add Drop Set, Remove Drop Set and Delete Set. The per-set "Add Drop" button and the header trash icon are gone.
+- [x] Each set is its own row, so you can swipe to delete it. The long-press menu has Add Drop Set, Remove Drop Set and Delete Set. The per-set "Add Drop" button is gone.
 - [x] `LoggingBottomBar` (`safeAreaBar`): elapsed time (today only), "x of y sets done", Add Exercise and Finish. It hides while typing.
 - [x] New workouts are named "Push Day" / "Workout" without a date suffix, and the date no longer rewrites the name.
 - [x] Finish summary screen: duration, volume, sets, exercises and new PRs (`AnalyticsService.newPersonalRecords`).

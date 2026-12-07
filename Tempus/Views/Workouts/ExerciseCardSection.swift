@@ -129,58 +129,64 @@ struct ExerciseCardSection: View {
 
     // MARK: Header
 
+    /// Name opens lift history (one tap); trash removes the exercise (one tap).
+    /// Long-press the header for Add Note.
     private var header: some View {
         HStack(spacing: Spacing.xs) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.exerciseName)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+            Button {
+                HapticManager.shared.trigger(.light)
+                onShowHistory?()
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(entry.exerciseName)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
 
-                if entry.isUnilateral {
-                    Text("Unilateral · weight per side")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        if onShowHistory != nil {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    if entry.isUnilateral {
+                        Text("Unilateral · weight per side")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.borderless)
+            .tint(.primary)
+            .disabled(onShowHistory == nil)
+            .accessibilityHint(onShowHistory != nil ? "Shows lift history" : "")
 
             Spacer(minLength: Spacing.xs)
 
-            Menu {
-                if let onShowHistory {
-                    Button {
-                        HapticManager.shared.trigger(.light)
-                        onShowHistory()
-                    } label: {
-                        Label("Lift History", systemImage: "clock.arrow.circlepath")
-                    }
-                }
-
-                Button {
-                    entry.notes = entry.notes ?? ""
-                } label: {
-                    Label(entry.notes == nil ? "Add Note" : "Note Added", systemImage: "note.text")
-                }
-                .disabled(entry.notes != nil)
-
-                Divider()
-
-                Button(role: .destructive) {
-                    withAnimation(.snappy) {
-                        onRemove()
-                    }
-                } label: {
-                    Label("Remove Exercise", systemImage: "trash")
+            Button(role: .destructive) {
+                withAnimation(.snappy) {
+                    onRemove()
                 }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 32, height: 32)
+                Image(systemName: "trash")
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+                    .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
-                    .accessibilityLabel("\(entry.exerciseName) options")
+                    .accessibilityLabel("Remove \(entry.exerciseName)")
             }
             .buttonStyle(.borderless)
-            .tint(.secondary)
+        }
+        .contextMenu {
+            if entry.notes == nil {
+                Button {
+                    entry.notes = ""
+                } label: {
+                    Label("Add Note", systemImage: "note.text")
+                }
+            }
         }
     }
 
