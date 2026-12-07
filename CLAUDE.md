@@ -89,7 +89,7 @@ gh pr create --title "Title" --body "Description"
 
 ### Widget Files
 - `TempusWidget/WorkoutStatsProvider.swift` - Shared data provider for all widgets
-- `TempusWidget/GoalProgressWidget.swift` - Circular progress ring widget
+- `TempusWidget/GoalProgressWidget.swift` - Circular progress ring widget (home screen small + Lock Screen `accessoryCircular`)
 - `TempusWidget/CombinedStatsWidget.swift` - Medium widget with all stats
 
 ---
