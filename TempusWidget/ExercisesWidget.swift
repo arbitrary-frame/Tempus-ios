@@ -39,7 +39,7 @@ struct ExercisesWidgetView: View {
             // Icon
             Image(systemName: "list.bullet.clipboard")
                 .font(.largeTitle)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.widgetAccent)
                 .symbolRenderingMode(.hierarchical)
                 .frame(height: 50)
 

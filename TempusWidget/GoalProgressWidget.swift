@@ -20,15 +20,25 @@ struct GoalProgressWidget: Widget {
         }
         .configurationDisplayName("Workout Goal")
         .description("Track progress towards your weekly workout goal")
-        .supportedFamilies([.systemSmall])
+        .supportedFamilies([.systemSmall, .accessoryCircular])
     }
 }
 
 struct GoalProgressWidgetView: View {
     let entry: WorkoutStatsEntry
     @Environment(\.widgetRenderingMode) var renderingMode
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
+        switch family {
+        case .accessoryCircular:
+            GoalProgressLockScreenRing(entry: entry)
+        default:
+            homeScreenBody
+        }
+    }
+
+    private var homeScreenBody: some View {
         VStack(spacing: 6) {
             Text("This Week")
                 .font(.caption2)
@@ -49,7 +59,7 @@ struct GoalProgressWidgetView: View {
                 Circle()
                     .trim(from: 0, to: entry.progress)
                     .stroke(
-                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.positive : Color.accentColor,
+                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.positive : Color.widgetAccent,
                         style: StrokeStyle(lineWidth: 6, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
@@ -75,6 +85,45 @@ struct GoalProgressWidgetView: View {
         .widgetURL(URL(string: "tempus://workouts"))
         .widgetAccentable()
     }
+}
+
+/// Lock Screen: a ring filling towards the weekly goal with "2/3" in the middle.
+/// Lock Screen widgets are drawn in the system's vibrant style, so this relies on
+/// shape and contrast rather than colour.
+struct GoalProgressLockScreenRing: View {
+    let entry: WorkoutStatsEntry
+
+    private var goalMet: Bool { entry.workoutsCompleted >= entry.weeklyGoal }
+
+    var body: some View {
+        Gauge(value: entry.progress) {
+            Image(systemName: "figure.strengthtraining.traditional")
+        } currentValueLabel: {
+            if goalMet {
+                VStack(spacing: -2) {
+                    Image(systemName: "checkmark")
+                        .font(.system(.caption, weight: .bold))
+                    Text("\(entry.workoutsCompleted)")
+                        .font(.system(.body, design: .rounded, weight: .bold).monospacedDigit())
+                }
+            } else {
+                Text("\(entry.workoutsCompleted)/\(entry.weeklyGoal)")
+                    .font(.system(.body, design: .rounded, weight: .bold).monospacedDigit())
+                    .minimumScaleFactor(0.6)
+            }
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
+        .widgetAccentable()
+        .widgetURL(URL(string: "tempus://workouts"))
+        .accessibilityLabel("\(entry.workoutsCompleted) of \(entry.weeklyGoal) workouts this week")
+    }
+}
+
+#Preview("Lock Screen", as: .accessoryCircular) {
+    GoalProgressWidget()
+} timeline: {
+    WorkoutStatsEntry(date: Date(), workoutsCompleted: 2, weeklyGoal: 3, exercisesThisWeek: 8, totalWeightThisWeek: 1250, totalWeightLastWeek: nil)
+    WorkoutStatsEntry(date: Date(), workoutsCompleted: 3, weeklyGoal: 3, exercisesThisWeek: 12, totalWeightThisWeek: 1850, totalWeightLastWeek: nil)
 }
 
 #Preview(as: .systemSmall) {

@@ -267,6 +267,7 @@ Builds on `ActiveWorkoutStore` from Phase 3.
 - [ ] Reduce Motion fallbacks throughout.
 
 ### Phase 8: Icon & widgets (`feature/icon-and-widgets`)
+- [x] Lock Screen goal ring (`accessoryCircular` on the Workout Goal widget): a ring towards the weekly goal with "2/3", or a ✓ when the goal is met. Tap to open Tempus. Shipped early, separately from this phase.
 - [ ] Layered Icon Composer icon: orange background plus white "T" vector layer, with default, dark, clear and tinted variants (artwork exported as SVG).
 - [ ] Widgets on the new tokens and type scale. Check clear and tinted home-screen modes.
 

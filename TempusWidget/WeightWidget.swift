@@ -42,7 +42,7 @@ struct WeightWidgetView: View {
             // Icon
             Image(systemName: "dumbbell.fill")
                 .font(.largeTitle)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.widgetAccent)
                 .symbolRenderingMode(.hierarchical)
                 .frame(height: 50)
 

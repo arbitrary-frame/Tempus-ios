@@ -4,6 +4,16 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Lock Screen Goal Ring] - 2026-12-07
+
+**Added:**
+- **Lock Screen widget:** Workout Goal is now also available as a Lock Screen circle
+  - Ring fills towards the weekly goal with the count in the middle (e.g. "2/3"); shows ✓ when the goal is met
+  - Follows the Lock Screen's system tint; tap to open Tempus on the Workouts tab
+
+**Fixed:**
+- Home screen widget icons and rings showed system blue instead of Tempus orange
+
 ### [Redesign Phase 3b: Workout Live Activity] - 2026-12-07
 
 **Added:**
