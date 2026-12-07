@@ -199,17 +199,12 @@ struct ConsistencyGraphCard: View {
                     .font(.caption)
             }
             .padding(8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            .shadow(radius: 2)
+            .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         }
     }
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(.ultraThinMaterial)
-                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
-
             VStack(alignment: .leading, spacing: 16) {
                 // Header
                 HStack {
@@ -237,11 +232,11 @@ struct ConsistencyGraphCard: View {
                                 } label: {
                                     Text(range.rawValue)
                                         .font(.caption2.bold())
-                                        .foregroundStyle(selectedRange == range ? .orange : .secondary)
+                                        .foregroundStyle(selectedRange == range ? Color.accentColor : .secondary)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
                                         .background(
-                                            selectedRange == range ? Color.orange.opacity(0.15) : Color.clear,
+                                            selectedRange == range ? Color.accentColor.opacity(0.15) : Color.clear,
                                             in: Capsule()
                                         )
                                 }
@@ -280,7 +275,7 @@ struct ConsistencyGraphCard: View {
                                 // Workouts legend item
                                 HStack(spacing: 4) {
                                     Circle()
-                                        .fill(.orange)
+                                        .fill(Color.accentColor)
                                         .frame(width: 8, height: 8)
                                     Text("Workouts")
                                         .font(.caption2)
@@ -308,12 +303,12 @@ struct ConsistencyGraphCard: View {
                                     x: .value("Week", dataPoint.weekStart, unit: .weekOfYear),
                                     y: .value("Workouts", dataPoint.workoutCount)
                                 )
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.accent)
                                 .lineStyle(StrokeStyle(lineWidth: 3))
-                                .interpolationMethod(.catmullRom)
+                                .interpolationMethod(.monotone)
                                 .symbol {
                                     Circle()
-                                        .fill(.orange)
+                                        .fill(Color.accentColor)
                                         .frame(width: 8, height: 8)
                                 }
                             }
@@ -357,7 +352,8 @@ struct ConsistencyGraphCard: View {
                     }
                 }
             }
-            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tempusCard(padding: 20)
         }
     }
 }

@@ -118,7 +118,7 @@ struct ExercisesListView: View {
                                 .padding()
                                 .background(Color.accentColor)
                                 .foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
                             }
 
                             Button {
@@ -132,8 +132,8 @@ struct ExercisesListView: View {
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                .background(.regularMaterial)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .background(Color.cardBackground)
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
                             }
                         }
                         .padding(.horizontal, 40)
@@ -171,11 +171,6 @@ struct ExercisesListView: View {
                                     .padding(.vertical, 4)
                                 }
                             }
-                            .listRowBackground(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(.regularMaterial)
-                                    .padding(.vertical, 2)
-                            )
                         }
 
                         ForEach(groupedExercises.keys.sorted(), id: \.self) { muscleGroup in
@@ -189,11 +184,6 @@ struct ExercisesListView: View {
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    .listRowBackground(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .fill(.ultraThinMaterial)
-                                            .padding(.vertical, 2)
-                                    )
                                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                         Button {
                                             selectedExercise = exercise
@@ -214,7 +204,7 @@ struct ExercisesListView: View {
                                         } label: {
                                             Label("Archive", systemImage: "archivebox")
                                         }
-                                        .tint(.orange)
+                                        .tint(.gray)
                                     }
                                 }
                             } header: {
@@ -226,7 +216,7 @@ struct ExercisesListView: View {
                             }
                         }
                     }
-                    .listStyle(.plain)
+                    .listStyle(.insetGrouped)
                 }
             }
             .navigationTitle("Exercises")
@@ -252,6 +242,7 @@ struct ExercisesListView: View {
                         }
                     } label: {
                         Image(systemName: "plus")
+                            .accessibilityLabel("Add exercise")
                     }
                 }
             }

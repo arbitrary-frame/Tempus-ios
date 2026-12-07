@@ -52,14 +52,13 @@ struct PresetRoutinesBrowserView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaBar(edge: .bottom) {
                 if selectedCount > 0 {
                     RoutineImportButton(
                         selectedCount: selectedCount,
                         onImport: { importSelectedRoutines() }
                     )
                     .padding()
-                    .background(.regularMaterial)
                 }
             }
         }
@@ -159,7 +158,7 @@ struct PresetRoutineRow: View {
                 Text(preset.emoji)
                     .font(.title2)
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
 
                 // Routine details
                 VStack(alignment: .leading, spacing: 6) {

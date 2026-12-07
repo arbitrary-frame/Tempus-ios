@@ -49,7 +49,7 @@ struct GoalProgressWidgetView: View {
                 Circle()
                     .trim(from: 0, to: entry.progress)
                     .stroke(
-                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.green : .orange,
+                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.positive : Color.accentColor,
                         style: StrokeStyle(lineWidth: 6, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
@@ -57,7 +57,7 @@ struct GoalProgressWidgetView: View {
                 // Center text
                 VStack(spacing: 2) {
                     Text("\(entry.workoutsCompleted)")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
                     Text("/\(entry.weeklyGoal)")
                         .font(.caption)
                         .foregroundStyle(.secondary)

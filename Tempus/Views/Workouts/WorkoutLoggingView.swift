@@ -101,11 +101,11 @@ struct WorkoutLoggingView: View {
                             }
                         } icon: {
                             Image(systemName: "arrow.down.right.circle.fill")
-                                .foregroundStyle(.teal)
+                                .foregroundStyle(.recovery)
                                 .symbolRenderingMode(.hierarchical)
                         }
                     }
-                    .listRowBackground(Color.teal.opacity(0.12))
+                    .listRowBackground(Color.recovery.opacity(0.12))
                 }
 
                 // Suggestions based on recent sessions of this routine
@@ -183,7 +183,7 @@ struct WorkoutLoggingView: View {
                                         .font(.caption)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
-                                        .background(.regularMaterial, in: Capsule())
+                                        .background(Color.insetBackground, in: Capsule())
                                 }
 
                                 Spacer()
@@ -194,6 +194,7 @@ struct WorkoutLoggingView: View {
                                     }
                                 } label: {
                                     Image(systemName: "trash")
+                                        .accessibilityLabel("Remove exercise")
                                         .font(.caption)
                                         .symbolRenderingMode(.hierarchical)
                                 }
@@ -251,6 +252,7 @@ struct WorkoutLoggingView: View {
                         showingReorderSheet = true
                     } label: {
                         Image(systemName: "line.3.horizontal")
+                            .accessibilityLabel("Reorder exercises")
                     }
                     .disabled(workoutExercises.count < 2)
                 }
@@ -260,6 +262,7 @@ struct WorkoutLoggingView: View {
                         showingExercisePicker = true
                     } label: {
                         Image(systemName: "plus")
+                            .accessibilityLabel("Add exercise")
                     }
                 }
 
@@ -589,7 +592,7 @@ struct ExerciseEntryView: View {
                     Image(systemName: "arrow.down.right")
                 }
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.teal)
+                .foregroundStyle(.recovery)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -609,8 +612,7 @@ struct ExerciseEntryView: View {
                                     .font(.caption)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
-                                    .background(.ultraThinMaterial)
-                                    .clipShape(Capsule())
+                                    .background(Color.insetBackground, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
@@ -641,6 +643,7 @@ struct ExerciseEntryView: View {
                             deleteSet(set)
                         } label: {
                             Image(systemName: "minus.circle.fill")
+                                .accessibilityLabel("Remove set")
                                 .foregroundStyle(.red)
                         }
                         .buttonStyle(.borderless)
@@ -754,7 +757,7 @@ struct SetEntryRow: View {
     @FocusState.Binding var focusedField: Bool
 
     private var suggestionColor: Color {
-        isDeloadSuggestion ? .teal : Color(uiColor: .placeholderText)
+        isDeloadSuggestion ? Color.recovery : Color(uiColor: .placeholderText)
     }
 
     /// Nothing entered for this set yet
@@ -774,7 +777,7 @@ struct SetEntryRow: View {
 
     private func weightPlaceholder(at index: Int) -> String {
         guard let weight = previousEntry(at: index)?.weight, weight > 0 else { return "kg" }
-        return ExerciseHistoryView.formatWeight(weight)
+        return TempusFormat.weight(weight)
     }
 
     private func repsPlaceholder(at index: Int) -> String {
@@ -807,7 +810,7 @@ struct SetEntryRow: View {
 
                     // Weight field
                     TextField("", text: Binding(
-                        get: { weightRep.weight == 0 ? "" : "\(weightRep.weight)" },
+                        get: { weightRep.weight == 0 ? "" : TempusFormat.weight(weightRep.weight) },
                         set: { newValue in
                             weightRep.weight = Double(newValue.replacingOccurrences(of: ",", with: ".")) ?? 0
                         }
@@ -839,7 +842,7 @@ struct SetEntryRow: View {
                             fillFromPrevious()
                         } label: {
                             Image(systemName: "checkmark.circle")
-                                .foregroundStyle(isDeloadSuggestion ? .teal : .accentColor)
+                                .foregroundStyle(isDeloadSuggestion ? Color.recovery : Color.accentColor)
                                 .symbolRenderingMode(.hierarchical)
                         }
                         .buttonStyle(.borderless)
@@ -854,6 +857,7 @@ struct SetEntryRow: View {
                             }
                         } label: {
                             Image(systemName: "minus.circle.fill")
+                                .accessibilityLabel("Remove drop set")
                                 .foregroundStyle(.red)
                                 .symbolRenderingMode(.hierarchical)
                         }
@@ -980,6 +984,7 @@ struct ExercisePickerView: View {
                         showingExerciseForm = true
                     } label: {
                         Image(systemName: "plus")
+                            .accessibilityLabel("Add exercise")
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {

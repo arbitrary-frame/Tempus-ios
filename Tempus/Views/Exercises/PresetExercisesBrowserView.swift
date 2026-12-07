@@ -60,14 +60,13 @@ struct PresetExercisesBrowserView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaBar(edge: .bottom) {
                 if selectedCount > 0 {
                     ImportButton(
                         selectedCount: selectedCount,
                         onImport: { importSelectedExercises() }
                     )
                     .padding()
-                    .background(.regularMaterial)
                 }
             }
         }

@@ -116,6 +116,7 @@ struct WorkoutRoutineFormView: View {
                             showingDeleteConfirmation = true
                         } label: {
                             Image(systemName: "trash")
+                                .accessibilityLabel("Remove exercise")
                         }
                     }
                 }
@@ -258,6 +259,7 @@ struct RoutineExercisePickerView: View {
                         showingExerciseForm = true
                     } label: {
                         Image(systemName: "plus")
+                            .accessibilityLabel("Add exercises")
                     }
                 }
 

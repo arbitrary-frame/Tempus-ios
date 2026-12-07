@@ -107,8 +107,7 @@ struct WorkoutCalendarView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // Liquid Glass background
-                Color(uiColor: .systemGroupedBackground)
+                Color.appBackground
                     .ignoresSafeArea()
 
                 VStack(spacing: 0) {
@@ -119,6 +118,7 @@ struct WorkoutCalendarView: View {
                             changeMonth(by: -1)
                         } label: {
                             Image(systemName: "chevron.left.circle.fill")
+                                .accessibilityLabel("Previous month")
                                 .font(.title2)
                                 .symbolRenderingMode(.hierarchical)
                                 .foregroundStyle(.primary)
@@ -137,6 +137,7 @@ struct WorkoutCalendarView: View {
                             changeMonth(by: 1)
                         } label: {
                             Image(systemName: "chevron.right.circle.fill")
+                                .accessibilityLabel("Next month")
                                 .font(.title2)
                                 .symbolRenderingMode(.hierarchical)
                                 .foregroundStyle(.primary)
@@ -213,6 +214,7 @@ struct WorkoutCalendarView: View {
                                         changeWeek(by: -1)
                                     } label: {
                                         Image(systemName: "chevron.left.circle.fill")
+                                            .accessibilityLabel("Previous week")
                                             .font(.title3)
                                             .symbolRenderingMode(.hierarchical)
                                             .foregroundStyle(.primary)
@@ -231,6 +233,7 @@ struct WorkoutCalendarView: View {
                                         changeWeek(by: 1)
                                     } label: {
                                         Image(systemName: "chevron.right.circle.fill")
+                                            .accessibilityLabel("Next week")
                                             .font(.title3)
                                             .symbolRenderingMode(.hierarchical)
                                             .foregroundStyle(.primary)
@@ -287,6 +290,7 @@ struct WorkoutCalendarView: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
+                            .accessibilityLabel("Close")
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(.secondary)
                     }
@@ -385,11 +389,7 @@ struct WeeklyStatsSummary: View {
     let progress: Double
 
     private var formattedWeight: String {
-        let kg = Int(totalWeight)
-        if kg >= 1000 {
-            return String(format: "%.1fk", Double(kg) / 1000.0)
-        }
-        return "\(kg)"
+        TempusFormat.volume(totalWeight)
     }
 
     var body: some View {
@@ -417,14 +417,11 @@ struct WeeklyStatsSummary: View {
                     value: formattedWeight,
                     label: "kg",
                     icon: "dumbbell.fill",
-                    accentColor: .orange
+                    accentColor: .accentColor
                 )
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding()
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-        .shadow(color: .black.opacity(0.08), radius: 6, x: 0, y: 3)
     }
 }
 
@@ -469,13 +466,13 @@ struct DayCell: View {
                 HStack(spacing: 2) {
                     ForEach(0..<min(workoutEmojis.count, 3), id: \.self) { index in
                         Text(workoutEmojis[index])
-                            .font(.system(size: 14))
+                            .font(.caption)
                     }
 
                     if workoutEmojis.count > 3 {
                         Text("+\(workoutEmojis.count - 3)")
-                            .font(.system(size: 9).bold())
-                            .foregroundStyle(.orange)
+                            .font(.caption2.bold())
+                            .foregroundStyle(.accent)
                     }
                 }
             } else {
@@ -493,14 +490,13 @@ struct DayCell: View {
                 }
 
                 if !workouts.isEmpty {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(.ultraThinMaterial)
-                        .shadow(color: .black.opacity(0.08), radius: 4, x: 0, y: 2)
+                    RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                        .fill(Color.cardBackground)
                 }
 
                 if isToday {
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.orange, lineWidth: 2.5)
+                        .stroke(Color.accentColor, lineWidth: 2.5)
                 }
             }
         )

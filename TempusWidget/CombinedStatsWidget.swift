@@ -50,7 +50,7 @@ struct CombinedStatsWidgetView: View {
                     icon: "list.bullet.clipboard",
                     value: "\(entry.exercisesThisWeek)",
                     label: "Exercises",
-                    accentColor: .orange
+                    accentColor: .accentColor
                 )
 
                 // Weight with week-on-week change
@@ -58,7 +58,7 @@ struct CombinedStatsWidgetView: View {
                     icon: "dumbbell.fill",
                     value: entry.formattedWeight,
                     label: "kg",
-                    accentColor: .orange,
+                    accentColor: .accentColor,
                     change: entry.weekOnWeekWeightChange
                 )
             }
@@ -83,7 +83,7 @@ struct CombinedStatsWidgetView: View {
                 Circle()
                     .trim(from: 0, to: entry.progress)
                     .stroke(
-                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.green : .orange,
+                        entry.workoutsCompleted >= entry.weeklyGoal ? Color.positive : Color.accentColor,
                         style: StrokeStyle(lineWidth: 4, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
@@ -158,15 +158,15 @@ struct CombinedStatsWidgetView: View {
                 let formattedChange = formatWeightChange(Int(weightChange))
                 HStack(spacing: 1) {
                     Image(systemName: weightChange > 0 ? "arrow.up" : "arrow.down")
-                        .font(.system(size: 6, weight: .bold))
+                        .font(.caption2.weight(.heavy))
                     Text(formattedChange)
-                        .font(.system(size: 7, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(weightChange > 0 ? .green : .secondary)
+                .foregroundStyle(weightChange > 0 ? Color.positive : .secondary)
                 .padding(.horizontal, 3)
                 .padding(.vertical, 1)
                 .background(
-                    (weightChange > 0 ? Color.green.opacity(0.15) : Color.secondary.opacity(0.1)),
+                    (weightChange > 0 ? Color.positive.opacity(0.15) : Color.secondary.opacity(0.1)),
                     in: Capsule()
                 )
                 .padding(4)

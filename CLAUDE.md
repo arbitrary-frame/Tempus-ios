@@ -71,6 +71,7 @@ gh pr create --title "Title" --body "Description"
 
 ### Important Utilities
 - `Tempus/Utilities/HapticManager.swift` - Cached haptic feedback (generators pre-warmed)
+- `Tempus/Utilities/DesignSystem.swift` - Design tokens: surfaces (`Color.appBackground/cardBackground/insetBackground`), `Spacing`, `Radius`, `.tempusCard()`/`.tempusTile()`, `Font.metric()`, `TempusFormat` (weight/volume strings). See `DESIGN_REVIEW.md` for the redesign plan
 - `Tempus/Utilities/ThemeManager.swift` - System/Light/Dark theme (`@Observable`, injected via `.environment`)
 - `Tempus/Utilities/AppGroupUserDefaults.swift` - **Shared with widget target.** `AppGroup` identifiers/database URL, `UserDefaults.shared`, `Calendar.startOfWeek`
 - `Tempus/Utilities/SaveErrorAlert.swift` - `.saveErrorAlert(message:)`, `ModelContext.saveOrRollback()`, `WidgetRefresher`
@@ -103,13 +104,14 @@ gh pr create --title "Title" --body "Description"
 
 ### SwiftUI Conventions
 - Use `@Observable` macro for ViewModels (not `ObservableObject`)
-- Use `.regularMaterial` and `.ultraThinMaterial` for Liquid Glass design
+- Use `DesignSystem.swift` tokens for colour, surfaces, spacing and type
 - Prefer `NavigationStack` over deprecated `NavigationView`
 - Use `@AppStorage` for UserDefaults; for widget-visible settings use `@AppStorage(key, store: .shared)`
 
 ### Design Patterns
-- **Liquid Glass:** Use material backgrounds (`.regularMaterial`, `.ultraThinMaterial`)
-- **Colors:** Orange accent (#FF8F3D), grayscale base, semantic system colors
+- **Liquid Glass:** Glass is for floating controls only (bars, buttons: `.buttonStyle(.glass)`, `safeAreaBar`). Content sits on solid surfaces via `.tempusCard()` - no materials or shadows on content cards
+- **Colors:** Asset colours with light/dark/high-contrast variants: `.accent` (light #BF530A, dark #FF8F3D), `.positive` (goal met, up deltas), `.recovery` (deload), `.red` for destructive. Never use system `.orange`/`.green`/`.teal` directly. Dark-first design
+- **Type:** Text styles only (no `.system(size:)` except decorative glyphs); stats use `Font.metric()`
 - **Icons:** SF Symbols 7 throughout (never custom icons unless necessary)
 - **Haptics:** Use `HapticManager.shared.trigger(.type)` for feedback
 - **Animations:** Spring animations (`.spring(response: 0.3)`)

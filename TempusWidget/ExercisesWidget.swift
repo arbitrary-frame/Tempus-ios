@@ -38,14 +38,14 @@ struct ExercisesWidgetView: View {
 
             // Icon
             Image(systemName: "list.bullet.clipboard")
-                .font(.system(size: 40))
-                .foregroundStyle(.orange)
+                .font(.largeTitle)
+                .foregroundStyle(Color.accentColor)
                 .symbolRenderingMode(.hierarchical)
                 .frame(height: 50)
 
             // Value
             Text("\(entry.exercisesThisWeek)")
-                .font(.system(size: 32, weight: .bold, design: .rounded))
+                .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
 

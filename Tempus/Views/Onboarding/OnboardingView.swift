@@ -20,6 +20,9 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
+            Color.appBackground
+                .ignoresSafeArea()
+
             // Content for current page - wrapped with ID for synchronized animation
             Group {
                 switch currentPage {
@@ -362,7 +365,7 @@ struct ValuePropCard: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 32))
+                .font(.title)
                 .foregroundStyle(.accent)
                 .symbolRenderingMode(.hierarchical)
 
@@ -383,8 +386,7 @@ struct ValuePropCard: View {
         }
         .frame(maxWidth: .infinity, minHeight: 160)
         .padding(14)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
     }
 }
 
@@ -412,7 +414,7 @@ struct PresetLibraryIntroScreen: View {
                     HStack(spacing: 12) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.accent)
-                            .font(.system(size: 20))
+                            .font(.title3)
                         Text("30+ preset exercises across 8 muscle groups")
                             .font(.body)
                             .fixedSize(horizontal: false, vertical: true)
@@ -421,7 +423,7 @@ struct PresetLibraryIntroScreen: View {
                     HStack(spacing: 12) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.accent)
-                            .font(.system(size: 20))
+                            .font(.title3)
                         Text("7 curated workout routines (Push, Pull, Legs, and more)")
                             .font(.body)
                             .fixedSize(horizontal: false, vertical: true)
@@ -430,7 +432,7 @@ struct PresetLibraryIntroScreen: View {
                     HStack(spacing: 12) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.accent)
-                            .font(.system(size: 20))
+                            .font(.title3)
                         Text("Or create your own exercises from scratch")
                             .font(.body)
                             .fixedSize(horizontal: false, vertical: true)
@@ -546,7 +548,7 @@ struct FeatureRow: View {
     var body: some View {
         HStack(spacing: 16) {
             Image(systemName: icon)
-                .font(.system(size: 26))
+                .font(.title2)
                 .foregroundStyle(.accent)
                 .symbolRenderingMode(.hierarchical)
                 .frame(width: 36)
@@ -641,7 +643,7 @@ struct AnalyticsFeatureCard: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 30))
+                .font(.title)
                 .foregroundStyle(.accent)
                 .symbolRenderingMode(.hierarchical)
 
@@ -653,8 +655,7 @@ struct AnalyticsFeatureCard: View {
         }
         .frame(maxWidth: .infinity, minHeight: 90)
         .padding(12)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
     }
 }
 
@@ -690,7 +691,7 @@ struct FinalScreen: View {
                         HStack(spacing: 12) {
                             Image(systemName: "tray.and.arrow.down.fill")
                                 .foregroundStyle(.accent)
-                                .font(.system(size: 18))
+                                .font(.title3)
                             Text("30+ preset exercises across 8 muscle groups")
                                 .font(.body)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -700,7 +701,7 @@ struct FinalScreen: View {
                         HStack(spacing: 12) {
                             Image(systemName: "arrow.triangle.2.circlepath")
                                 .foregroundStyle(.accent)
-                                .font(.system(size: 18))
+                                .font(.title3)
                             Text("7 curated workout routines ready to use")
                                 .font(.body)
                                 .fixedSize(horizontal: false, vertical: true)

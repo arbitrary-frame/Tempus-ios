@@ -122,7 +122,7 @@ struct WorkoutEditView: View {
                                         .font(.caption)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
-                                        .background(.regularMaterial, in: Capsule())
+                                        .background(Color.insetBackground, in: Capsule())
                                 }
 
                                 Spacer()
@@ -131,6 +131,7 @@ struct WorkoutEditView: View {
                                     removeExercise(exerciseEntry)
                                 } label: {
                                     Image(systemName: "trash")
+                                        .accessibilityLabel("Remove exercise")
                                         .font(.caption)
                                 }
                                 .buttonStyle(.borderless)
@@ -201,6 +202,7 @@ struct WorkoutEditView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .accessibilityLabel("More options")
                     }
                 }
 
@@ -209,6 +211,7 @@ struct WorkoutEditView: View {
                         showingExercisePicker = true
                     } label: {
                         Image(systemName: "plus")
+                            .accessibilityLabel("Add exercise")
                     }
                 }
 

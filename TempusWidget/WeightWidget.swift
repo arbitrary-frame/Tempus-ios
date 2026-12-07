@@ -41,14 +41,14 @@ struct WeightWidgetView: View {
 
             // Icon
             Image(systemName: "dumbbell.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.orange)
+                .font(.largeTitle)
+                .foregroundStyle(Color.accentColor)
                 .symbolRenderingMode(.hierarchical)
                 .frame(height: 50)
 
             // Value
             Text(entry.formattedWeight)
-                .font(.system(size: 32, weight: .bold, design: .rounded))
+                .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
 
@@ -61,15 +61,15 @@ struct WeightWidgetView: View {
             if let change = entry.weekOnWeekWeightChange, change != 0 {
                 HStack(spacing: 2) {
                     Image(systemName: change > 0 ? "arrow.up" : "arrow.down")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.caption2.weight(.heavy))
                     Text(entry.weekOnWeekChangeFormatted)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(change > 0 ? .green : .secondary)
+                .foregroundStyle(change > 0 ? Color.positive : .secondary)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
                 .background(
-                    (change > 0 ? Color.green.opacity(0.15) : Color.secondary.opacity(0.1)),
+                    (change > 0 ? Color.positive.opacity(0.15) : Color.secondary.opacity(0.1)),
                     in: Capsule()
                 )
             }

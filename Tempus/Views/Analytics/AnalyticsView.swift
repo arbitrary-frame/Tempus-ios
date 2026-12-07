@@ -50,6 +50,7 @@ struct AnalyticsView: View {
                         }
                         .padding(.top)
                     }
+                    .background(Color.appBackground)
                 }
             }
             .navigationTitle("Analytics")
@@ -75,9 +76,9 @@ struct StreakBadge: View {
         } label: {
             HStack(spacing: 4) {
                 Text("🔥")
-                    .font(.system(size: 18))
+                    .font(.headline)
                 Text("\(currentStreak)")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.metric(.headline))
                     .foregroundStyle(.primary)
             }
             .padding(.horizontal, 12)

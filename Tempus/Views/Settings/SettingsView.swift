@@ -71,7 +71,7 @@ struct SettingsView: View {
                             deloadWeeksRaw = DeloadService.settingDeload(isDeload, forWeekOf: Date(), raw: deloadWeeksRaw)
                         }
                     ))
-                    .tint(.teal)
+                    .tint(.recovery)
 
                     Picker("Deload Weight", selection: $deloadWeightPercent) {
                         ForEach(DeloadService.weightPercentOptions, id: \.self) { percent in
@@ -156,7 +156,7 @@ struct SettingsView: View {
                     Text("Developer")
                 } footer: {
                     Text("🧪 DEVELOPMENT BUILD: These options are only available in the Tempus Dev scheme and won't appear in production builds.")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.accent)
                 }
                 #endif
 
