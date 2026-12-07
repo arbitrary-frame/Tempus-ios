@@ -4,6 +4,38 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 0: Design Foundations] - 2026-12-07
+
+**Added:**
+- **Design System** (`DesignSystem.swift`)
+  - Surfaces: `appBackground`, `cardBackground`, `insetBackground`, with `.tempusCard()` / `.tempusTile()` modifiers
+  - `Spacing` and `Radius` constants with continuous corners
+  - `Font.metric()` for stats: rounded, fixed-width digits, scales with Dynamic Type
+  - `TempusFormat` for weights ("75", "67.5") and compact volume ("16.1k", "+1.6k")
+- **Adaptive Colours** in the app and widget asset catalogs, each with light, dark and increased-contrast variants
+  - Accent orange: #BF530A in light mode (4.7:1 on white, up from 2.3:1), #FF8F3D in dark mode
+  - `Positive` (goal met, upward changes) and `Recovery` (deload weeks)
+- **VoiceOver labels** on 31 icon-only buttons (calendar, add, week and month arrows, remove, reorder, close, info)
+- **Design review and redesign backlog** (`DESIGN_REVIEW.md`)
+
+**Changed:**
+- Content cards use solid surfaces instead of translucent materials and shadows; Liquid Glass is reserved for floating controls
+- Every tab uses the same background; dark mode is true black with a subtle card edge
+- Exercises tab uses standard inset grouped rows
+- Deload banner on the Workouts tab is an inset card
+- Preset browser import bars use `safeAreaBar`
+- System orange, green and teal replaced with the adaptive colours throughout the app and widgets
+- Fixed font sizes replaced with text styles so text scales with Dynamic Type (decorative glyphs excepted)
+- Archive swipe action is grey instead of orange
+
+**Fixed:**
+- Weekly workout and volume charts no longer dip below zero or rise above the goal line between points
+- Weights show as "75" instead of "75.0" in the logger and editor
+- Separator lines no longer appear between workout cards
+
+**Removed:**
+- Unused `SimpleStatsCard`, `WorkoutStatsCard`, `WeekNavigationView` and `TempusColors.swift`
+
 ### [Deload Weeks] - 2026-12-07
 
 **Added:**
