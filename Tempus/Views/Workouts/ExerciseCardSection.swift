@@ -69,14 +69,6 @@ struct ExerciseCardSection: View {
                 )
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 12))
-                .listRowBackground(
-                    ZStack {
-                        Color.cardBackground
-                        if set.isCompleted {
-                            Color.accentColor.opacity(0.08)
-                        }
-                    }
-                )
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     if entry.sets.count > 1 {
                         Button(role: .destructive) {
@@ -337,8 +329,8 @@ struct ExerciseCardSection: View {
 
 // MARK: - Set row
 
-/// One set: number badge, weight × reps pill fields (plus any drop sets) and the ✓ button.
-/// Empty fields show last session's values as ghost text; ✓ fills them in and ticks the set.
+/// One set: number badge and weight × reps pill fields (plus any drop sets).
+/// Empty fields show last session's values as ghost text; ✓ fills them in with one tap.
 struct SetRow: View {
     @Binding var set: WorkoutSet
     /// Last session's equivalent set, shown as ghost values
@@ -351,9 +343,9 @@ struct SetRow: View {
         isDeloadSuggestion ? .recovery.opacity(0.7) : Color(uiColor: .placeholderText)
     }
 
-    /// The set can be ticked: it has values, or last session's values can fill it
-    private var canComplete: Bool {
-        self.set.hasData || (previousSet?.hasData ?? false)
+    /// Nothing entered yet and last session has values to fill it with
+    private var canFillFromPrevious: Bool {
+        !self.set.hasData && (previousSet?.hasData ?? false)
     }
 
     private func previousEntry(at index: Int) -> WeightRep? {
@@ -411,7 +403,10 @@ struct SetRow: View {
 
             Spacer(minLength: 0)
 
-            completeButton
+            if canFillFromPrevious {
+                fillButton
+                    .transition(.scale.combined(with: .opacity))
+            }
         }
         .padding(.vertical, 2)
     }
@@ -419,49 +414,34 @@ struct SetRow: View {
     private var setNumberBadge: some View {
         Text("\(set.setNumber)")
             .font(.metric(.subheadline))
-            .foregroundStyle(set.isCompleted ? Color.white : Color.secondary)
+            .foregroundStyle(.secondary)
             .frame(width: 28, height: 28)
-            .background(
-                Circle().fill(set.isCompleted ? Color.accentColor : Color.insetBackground)
-            )
+            .background(Circle().fill(Color.insetBackground))
             .frame(width: SetColumns.number)
             .accessibilityLabel("Set \(set.setNumber)")
     }
 
-    private var completeButton: some View {
-        Button(action: toggleComplete) {
-            Image(systemName: set.isCompleted ? "checkmark.circle.fill" : "circle")
-                .font(.title)
+    /// Fills this set with last session's (or deload) values
+    private var fillButton: some View {
+        Button(action: fillFromPrevious) {
+            Image(systemName: "checkmark.circle")
+                .font(.title2)
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(set.isCompleted ? Color.accentColor : Color.secondary.opacity(canComplete ? 0.8 : 0.35))
-                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(isDeloadSuggestion ? Color.recovery : Color.accentColor)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(set.isCompleted ? "Set \(set.setNumber) done" : "Mark set \(set.setNumber) done")
-        .accessibilityHint(!set.hasData && canComplete ? (isDeloadSuggestion ? "Fills in deload values" : "Fills in last session's values") : "")
+        .accessibilityLabel(isDeloadSuggestion ? "Use deload values" : "Use last session's values")
     }
 
-    /// Ticks the set (filling empty fields from last session first) or unticks it
-    private func toggleComplete() {
-        if set.isCompleted {
-            HapticManager.shared.trigger(.light)
-            withAnimation(.snappy) { set.isCompleted = false }
-            return
-        }
-
-        if !set.hasData {
-            guard let previousSet, previousSet.hasData else {
-                HapticManager.shared.trigger(.warning)
-                return
-            }
+    /// Copies last session's weight/reps (including drop sets) into this set
+    private func fillFromPrevious() {
+        guard let previousSet else { return }
+        HapticManager.shared.trigger(.selection)
+        withAnimation(.snappy) {
             set.weightsAndReps = previousSet.weightsAndReps.map { WeightRep(weight: $0.weight, reps: $0.reps) }
         }
-
-        focusedField = false
-        HapticManager.shared.trigger(.medium)
-        withAnimation(.snappy) { set.isCompleted = true }
     }
 
     private func weightPlaceholder(at index: Int) -> String {

@@ -201,8 +201,8 @@ struct WorkoutLoggingView: View {
                 if !focusedField {
                     LoggingBottomBar(
                         startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
-                        completedSets: completedSetCount,
-                        totalSets: totalSetCount,
+                        loggedSets: loggedSetCount,
+                        exerciseCount: workoutExercises.count,
                         canFinish: canSave,
                         onAddExercise: { showingExercisePicker = true },
                         onFinish: requestSave
@@ -386,12 +386,9 @@ struct WorkoutLoggingView: View {
         return { selectedExerciseForHistory = exercise }
     }
 
-    private var totalSetCount: Int {
-        workoutExercises.reduce(0) { $0 + $1.sets.count }
-    }
-
-    private var completedSetCount: Int {
-        workoutExercises.reduce(0) { $0 + $1.sets.filter(\.isCompleted).count }
+    /// Sets with a weight or reps entered
+    private var loggedSetCount: Int {
+        workoutExercises.reduce(0) { $0 + $1.sets.filter(\.hasData).count }
     }
 
     private func removeExercise(_ exercise: WorkoutExerciseEntry) {

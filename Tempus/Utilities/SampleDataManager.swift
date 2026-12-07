@@ -170,8 +170,7 @@ class SampleDataManager {
                         weightsAndReps: [WeightRep(
                             weight: baseWeight + Double(index) * 2.5, // Progressive overload
                             reps: 10 - setNumber // Descending reps
-                        )],
-                        isCompleted: true
+                        )]
                     )
                 }
 

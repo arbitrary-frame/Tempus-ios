@@ -71,26 +71,11 @@ struct WorkoutSet: Codable, Identifiable {
     let id: UUID
     var setNumber: Int
     var weightsAndReps: [WeightRep]
-    /// Ticked off while logging. Sets saved before this existed decode as completed.
-    var isCompleted: Bool
 
-    init(setNumber: Int, weightsAndReps: [WeightRep] = [], isCompleted: Bool = false) {
+    init(setNumber: Int, weightsAndReps: [WeightRep] = []) {
         self.id = UUID()
         self.setNumber = setNumber
         self.weightsAndReps = weightsAndReps
-        self.isCompleted = isCompleted
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.id = try container.decode(UUID.self, forKey: .id)
-        self.setNumber = try container.decode(Int.self, forKey: .setNumber)
-        self.weightsAndReps = try container.decode([WeightRep].self, forKey: .weightsAndReps)
-        self.isCompleted = try container.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? true
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id, setNumber, weightsAndReps, isCompleted
     }
 
     /// Anything entered for this set (main set or a drop)

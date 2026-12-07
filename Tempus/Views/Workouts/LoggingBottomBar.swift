@@ -13,8 +13,9 @@ import SwiftUI
 struct LoggingBottomBar: View {
     /// When logging began; nil hides the timer (e.g. logging a past date)
     let startedAt: Date?
-    let completedSets: Int
-    let totalSets: Int
+    /// Sets with a weight or reps entered
+    let loggedSets: Int
+    let exerciseCount: Int
     let canFinish: Bool
     let onAddExercise: () -> Void
     let onFinish: () -> Void
@@ -32,10 +33,10 @@ struct LoggingBottomBar: View {
                         .accessibilityLabel("Elapsed time")
                     }
 
-                    Text(totalSets == 0 ? "No sets yet" : "\(completedSets) of \(totalSets) sets done")
+                    Text(progressText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .contentTransition(.numericText(value: Double(completedSets)))
+                        .contentTransition(.numericText(value: Double(loggedSets)))
                 }
                 .padding(.horizontal, Spacing.md)
                 .padding(.vertical, Spacing.xs)
@@ -66,6 +67,14 @@ struct LoggingBottomBar: View {
         }
         .padding(.horizontal, Spacing.md)
         .padding(.bottom, Spacing.xs)
+    }
+
+    /// "6 sets · 3 exercises"
+    private var progressText: String {
+        guard exerciseCount > 0 else { return "No exercises yet" }
+        let sets = "\(loggedSets) set\(loggedSets == 1 ? "" : "s")"
+        let exercises = "\(exerciseCount) exercise\(exerciseCount == 1 ? "" : "s")"
+        return "\(sets) · \(exercises)"
     }
 
     /// "4:05" or "1:02:05"

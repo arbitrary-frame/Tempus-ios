@@ -67,7 +67,7 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Models/Exercise.swift` - Exercise definitions with muscle groups, tags, isUnilateral flag
 - `Tempus/Models/WorkoutEntry.swift` - Logged workouts with embedded exercise data
 - `Tempus/Models/WorkoutRoutine.swift` - Reusable workout templates with emoji icons
-- `Tempus/Models/Supporting/WorkoutExerciseData.swift` - Exercise performance within workouts (sets, reps, weights); `WorkoutSet.isCompleted` is the logger's ✓ (decodes as `true` for data saved before it existed)
+- `Tempus/Models/Supporting/WorkoutExerciseData.swift` - Exercise performance within workouts (sets, reps, weights)
 
 ### Important Utilities
 - `Tempus/Utilities/HapticManager.swift` - Cached haptic feedback (generators pre-warmed)

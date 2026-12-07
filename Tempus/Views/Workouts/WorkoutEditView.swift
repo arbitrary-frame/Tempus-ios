@@ -272,7 +272,7 @@ private extension Array where Element == WorkoutExerciseData {
     var contentSignature: String {
         map { exercise in
             let sets = exercise.sets
-                .map { $0.weightsAndReps.map { "\($0.weight)x\($0.reps)" }.joined(separator: ",") + ($0.isCompleted ? "✓" : "") }
+                .map { $0.weightsAndReps.map { "\($0.weight)x\($0.reps)" }.joined(separator: ",") }
                 .joined(separator: ";")
             return "\(exercise.exerciseID)|\(exercise.notes ?? "")|\(sets)"
         }
