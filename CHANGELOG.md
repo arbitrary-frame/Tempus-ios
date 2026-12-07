@@ -4,6 +4,21 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 1: App Shell] - 2026-12-07
+
+**Changed:**
+- **4 Tabs:** Workouts, Routines, Exercises and Progress (Analytics renamed to Progress)
+  - Built on the iOS 26 `Tab` API with an `AppTab` enum instead of integer tags
+  - Tab bar minimises when scrolling down
+- **Settings** moved out of the tab bar into a sheet, opened from the gear at the top left of the Workouts tab, with a system close button
+- **Workouts Toolbar:** streak badge grouped separately from the calendar and add buttons
+- **Save Button** in the logger and editor is its own prominent orange glass button, greyed out until there's something to save
+- **Streak Badge**
+  - Only shown on the Workouts tab (removed from Routines, Exercises and Progress)
+  - SF Symbol flame instead of the 🔥 emoji; an outline flame with no number when there's no streak
+  - VoiceOver label and animated number changes
+- Widget deep links and onboarding hand-off use the new tabs
+
 ### [Redesign Phase 0: Design Foundations] - 2026-12-07
 
 **Added:**
