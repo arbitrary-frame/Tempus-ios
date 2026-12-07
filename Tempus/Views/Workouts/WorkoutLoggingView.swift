@@ -259,7 +259,12 @@ struct WorkoutLoggingView: View {
             .task {
                 previousWorkoutData = loadPreviousWorkoutData()
                 loadRoutineSuggestions()
+                syncLiveActivity()
             }
+            .onChange(of: liveActivityState) { syncLiveActivity() }
+            .onChange(of: workoutDate) { syncLiveActivity() }
+            .onAppear { ActiveWorkoutStore.shared.isLoggerOpen = true }
+            .onDisappear { ActiveWorkoutStore.shared.isLoggerOpen = false }
             .onChange(of: scenePhase) { _, phase in
                 // Keep a draft in case iOS terminates the app while it's in the background
                 if phase != .active && !workoutExercises.isEmpty {
@@ -406,6 +411,24 @@ struct WorkoutLoggingView: View {
     private func historyAction(for exerciseID: UUID) -> (() -> Void)? {
         guard let exercise = allExercises.first(where: { $0.id == exerciseID }) else { return nil }
         return { selectedExerciseForHistory = exercise }
+    }
+
+    /// What the Lock Screen / Dynamic Island shows
+    private var liveActivityState: WorkoutActivityAttributes.ContentState {
+        .init(
+            workoutName: workoutName.isEmpty ? "Workout" : workoutName,
+            loggedSets: loggedSetCount,
+            exerciseCount: workoutExercises.count
+        )
+    }
+
+    /// Live Activity runs while logging today's workout (a past date has no live timer)
+    private func syncLiveActivity() {
+        if Calendar.current.isDateInToday(workoutDate) {
+            WorkoutActivityController.shared.startOrUpdate(state: liveActivityState, startedAt: startedAt)
+        } else {
+            WorkoutActivityController.shared.endAll()
+        }
     }
 
     /// Sets with a weight or reps entered

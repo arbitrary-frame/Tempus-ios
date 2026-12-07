@@ -91,6 +91,7 @@ gh pr create --title "Title" --body "Description"
 - `TempusWidget/WorkoutStatsProvider.swift` - Shared data provider for all widgets
 - `TempusWidget/GoalProgressWidget.swift` - Circular progress ring widget (home screen small + Lock Screen `accessoryCircular`)
 - `TempusWidget/CombinedStatsWidget.swift` - Medium widget with all stats
+- `TempusWidget/WorkoutLiveActivity.swift` - Lock Screen / Dynamic Island Live Activity for the workout in progress (attributes in `Tempus/Utilities/WorkoutActivityAttributes.swift`, shared; driven by `WorkoutActivityController` in `ActiveWorkout.swift`)
 
 ---
 
@@ -287,7 +288,7 @@ UserDefaults.shared.weeklyWorkoutGoal
 
 ### Deep Linking
 - URL scheme: `tempus://`
-- All widgets open to Workouts tab: `tempus://workouts`
+- All widgets open to Workouts tab: `tempus://workouts`; the Live Activity opens the workout in progress: `tempus://workout`
 
 ### Data Export
 - JSON format via Share Sheet
