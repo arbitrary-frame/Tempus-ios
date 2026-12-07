@@ -363,7 +363,7 @@ struct RoutineStartOption: Identifiable {
 
 struct EmptyWeekView: View {
     let isCurrentWeek: Bool
-    /// Routines to start from, next-up first
+    /// Routines to start from, in display order
     let routineOptions: [RoutineStartOption]
     let onStartWorkout: () -> Void
     let onStartRoutine: (WorkoutRoutine) -> Void

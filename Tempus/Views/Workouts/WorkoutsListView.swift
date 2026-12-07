@@ -254,8 +254,7 @@ struct WorkoutsListContent: View {
 
     private let calendar = Calendar.current
 
-    /// Routines for the empty week, the one done longest ago first (next in a rotation),
-    /// then any never done. Capped so the card stays short; the rest are under +.
+    /// Routines for the empty week: the three most recently done, oldest of those first
     private var routineOptions: [RoutineStartOption] {
         var lastDone: [UUID: Date] = [:]
         for workout in allWorkouts {
@@ -264,16 +263,11 @@ struct WorkoutsListContent: View {
                 lastDone[id] = workout.workoutDate
             }
         }
-        let options = routines.map { RoutineStartOption(routine: $0, lastDone: lastDone[$0.id]) }
-        let sorted = options.sorted { a, b in
-            switch (a.lastDone, b.lastDone) {
-            case let (x?, y?): return x < y
-            case (.some, nil): return true
-            case (nil, .some): return false
-            case (nil, nil): return a.routine.name < b.routine.name
-            }
-        }
-        return Array(sorted.prefix(4))
+        let recent = routines
+            .compactMap { routine in lastDone[routine.id].map { RoutineStartOption(routine: routine, lastDone: $0) } }
+            .sorted { ($0.lastDone ?? .distantPast) > ($1.lastDone ?? .distantPast) }
+            .prefix(3)
+        return recent.reversed()
     }
 
     @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
