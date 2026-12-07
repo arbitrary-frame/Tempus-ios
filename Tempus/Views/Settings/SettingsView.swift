@@ -17,6 +17,8 @@ struct SettingsView: View {
     @Environment(ThemeManager.self) private var themeManager
     @AppStorage("userName") private var userName: String = ""
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
+    @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = true
 
     @State private var exportItem: ExportItem?
@@ -58,6 +60,28 @@ struct SettingsView: View {
                     Text("Goals")
                 } footer: {
                     Text("Set your target number of workouts per week to help you stay consistent.")
+                }
+
+                // Deload Section
+                Section {
+                    Toggle("Deload This Week", isOn: Binding(
+                        get: { DeloadService.isDeloadWeek(Date(), raw: deloadWeeksRaw) },
+                        set: { isDeload in
+                            HapticManager.shared.trigger(.selection)
+                            deloadWeeksRaw = DeloadService.settingDeload(isDeload, forWeekOf: Date(), raw: deloadWeeksRaw)
+                        }
+                    ))
+                    .tint(.teal)
+
+                    Picker("Deload Weight", selection: $deloadWeightPercent) {
+                        ForEach(DeloadService.weightPercentOptions, id: \.self) { percent in
+                            Text("\(percent)%").tag(percent)
+                        }
+                    }
+                } header: {
+                    Text("Deload")
+                } footer: {
+                    Text(deloadFooter)
                 }
 
                 // Data Section
@@ -235,7 +259,9 @@ struct SettingsView: View {
         // Create user settings
         let userSettings = ExportUserSettings(
             userName: userName,
-            weeklyWorkoutGoal: weeklyWorkoutGoal
+            weeklyWorkoutGoal: weeklyWorkoutGoal,
+            deloadWeeks: DeloadService.weekKeys(from: deloadWeeksRaw).sorted(),
+            deloadWeightPercent: deloadWeightPercent
         )
 
         let exportModel = ExportData(
@@ -421,6 +447,12 @@ struct SettingsView: View {
 
         userName = data.userSettings.userName
         weeklyWorkoutGoal = data.userSettings.weeklyWorkoutGoal
+        if let weeks = data.userSettings.deloadWeeks {
+            deloadWeeksRaw = DeloadService.rawValue(from: Set(weeks))
+        }
+        if let percent = data.userSettings.deloadWeightPercent {
+            deloadWeightPercent = percent
+        }
 
         WidgetRefresher.reloadAll()
         HapticManager.shared.trigger(.success)
@@ -460,6 +492,8 @@ struct SettingsView: View {
         userName = ""
         weeklyWorkoutGoal = 3
         hasCompletedOnboarding = false
+        deloadWeeksRaw = ""
+        deloadWeightPercent = DeloadService.defaultWeightPercent
 
         // Trigger success haptic
         HapticManager.shared.trigger(.success)
@@ -467,6 +501,18 @@ struct SettingsView: View {
 }
 
 extension SettingsView {
+    /// Explains deloads and shows when the last one was
+    var deloadFooter: String {
+        let explanation = "A deload week suggests ~\(deloadWeightPercent)% of your last normal weights and about half the sets, to recover from accumulated fatigue. You'll be prompted on the Workouts tab after \(DeloadService.weeksBeforeSuggestion) weeks without one."
+        guard let last = DeloadService.lastDeloadWeek(raw: deloadWeeksRaw) else {
+            return explanation + "\n\nNo deloads yet."
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "d MMM yyyy"
+        return explanation + "\n\nLast deload: week of \(formatter.string(from: last))."
+    }
+
     /// Marketing version and build number from the app bundle, e.g. "1.0.2 (8)"
     static var appVersion: String {
         let info = Bundle.main.infoDictionary
@@ -564,6 +610,9 @@ struct ExportData: Codable, Sendable {
 struct ExportUserSettings: Codable, Sendable {
     let userName: String
     let weeklyWorkoutGoal: Int
+    /// Week-start dates ("yyyy-MM-dd") marked as deload weeks. Optional for older exports.
+    var deloadWeeks: [String]? = nil
+    var deloadWeightPercent: Int? = nil
 }
 
 struct ExportMetadata: Codable, Sendable {

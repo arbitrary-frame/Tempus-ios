@@ -13,6 +13,13 @@ struct VolumeProgressionCard: View {
 
     @State private var selectedRange: DateRange = .smart
     @State private var rawSelectedDate: Date?
+    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
+
+    /// Deload weeks within the chart's range, shaded so lower volume is explained
+    private var deloadWeeksInRange: [Date] {
+        guard let first = weeklyData.first?.weekStart, let last = weeklyData.last?.weekStart else { return [] }
+        return DeloadService.deloadWeekStarts(from: deloadWeeksRaw).filter { $0 >= first && $0 <= last }
+    }
 
     enum DateRange: String, CaseIterable {
         case fourWeeks = "4W"
@@ -223,6 +230,11 @@ struct VolumeProgressionCard: View {
                     .font(.caption2.bold())
                 Text("\(formatVolume(dataPoint.totalVolume)) kg lifted")
                     .font(.caption)
+                if DeloadService.isDeloadWeek(selectedDate, raw: deloadWeeksRaw) {
+                    Text("Deload week")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.teal)
+                }
                 // Show week-on-week change if not first week
                 if index > 0 {
                     let previousVolume = weeklyData[index - 1].totalVolume
@@ -321,6 +333,18 @@ struct VolumeProgressionCard: View {
                                         .foregroundStyle(.secondary)
                                 }
 
+                                // Deload legend (if any deload weeks are shown)
+                                if !deloadWeeksInRange.isEmpty {
+                                    HStack(spacing: 4) {
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(Color.teal.opacity(0.3))
+                                            .frame(width: 10, height: 10)
+                                        Text("Deload")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+
                                 // Moving average legend (if available)
                                 if hasMovingAverage, let avgValue = averageOfMovingAverages {
                                     HStack(spacing: 4) {
@@ -337,6 +361,16 @@ struct VolumeProgressionCard: View {
 
                         // Volume progression chart
                         Chart {
+                            // Deload weeks shaded behind the line
+                            ForEach(deloadWeeksInRange, id: \.self) { weekStart in
+                                // Weekly points are plotted mid-week, so the band spans the whole week
+                                RectangleMark(
+                                    xStart: .value("Deload start", weekStart),
+                                    xEnd: .value("Deload end", Calendar.current.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart)
+                                )
+                                .foregroundStyle(Color.teal.opacity(0.15))
+                            }
+
                             // Main line: Weekly total volume
                             ForEach(weeklyData) { dataPoint in
                                 LineMark(
