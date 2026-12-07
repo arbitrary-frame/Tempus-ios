@@ -79,8 +79,12 @@ struct WorkoutsListView: View {
                         onSelectWorkout: { workout in
                             selectedWorkout = workout
                         },
+                        routines: routines,
                         onStartWorkout: {
                             startWorkout { showingWorkoutLogging = true }
+                        },
+                        onStartRoutine: { routine in
+                            startWorkout { routineToStart = routine }
                         }
                     )
                     .id(weekOffset)
@@ -244,9 +248,33 @@ struct WorkoutsListContent: View {
     let onWeekOffsetChange: (Int) -> Void
     let onDeleteWorkout: (WorkoutEntry) -> Void
     let onSelectWorkout: (WorkoutEntry) -> Void
+    let routines: [WorkoutRoutine]
     let onStartWorkout: () -> Void
+    let onStartRoutine: (WorkoutRoutine) -> Void
 
     private let calendar = Calendar.current
+
+    /// Routines for the empty week, the one done longest ago first (next in a rotation),
+    /// then any never done. Capped so the card stays short; the rest are under +.
+    private var routineOptions: [RoutineStartOption] {
+        var lastDone: [UUID: Date] = [:]
+        for workout in allWorkouts {
+            guard let id = workout.routine?.id else { continue }
+            if lastDone[id].map({ workout.workoutDate > $0 }) ?? true {
+                lastDone[id] = workout.workoutDate
+            }
+        }
+        let options = routines.map { RoutineStartOption(routine: $0, lastDone: lastDone[$0.id]) }
+        let sorted = options.sorted { a, b in
+            switch (a.lastDone, b.lastDone) {
+            case let (x?, y?): return x < y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil): return a.routine.name < b.routine.name
+            }
+        }
+        return Array(sorted.prefix(4))
+    }
 
     @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
     @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
@@ -407,7 +435,12 @@ struct WorkoutsListContent: View {
             .listRowSeparator(.hidden)
 
             if workoutsThisWeek.isEmpty {
-                EmptyWeekView(isCurrentWeek: weekOffset == 0, onStartWorkout: onStartWorkout)
+                EmptyWeekView(
+                    isCurrentWeek: weekOffset == 0,
+                    routineOptions: weekOffset == 0 ? routineOptions : [],
+                    onStartWorkout: onStartWorkout,
+                    onStartRoutine: onStartRoutine
+                )
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowSeparator(.hidden)

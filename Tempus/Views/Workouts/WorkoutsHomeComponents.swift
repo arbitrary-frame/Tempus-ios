@@ -316,19 +316,29 @@ struct WorkoutCardView: View {
     }
 
     private var tile: some View {
+        RoutineTile(emoji: workout.routine?.emoji, size: 48)
+    }
+}
+
+/// Accent-tinted square with the routine's icon (or a generic lifter)
+struct RoutineTile: View {
+    let emoji: String?
+    var size: CGFloat = 48
+
+    var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: Radius.inner, style: .continuous)
+            RoundedRectangle(cornerRadius: size >= 48 ? Radius.inner : Radius.small, style: .continuous)
                 .fill(Color.accentColor.opacity(0.12))
-            if let emoji = workout.routine?.emoji, !emoji.isEmpty {
+            if let emoji, !emoji.isEmpty {
                 Text(emoji)
-                    .font(.title2)
+                    .font(size >= 48 ? .title2 : .title3)
             } else {
                 Image(systemName: "figure.strengthtraining.traditional")
-                    .font(.title3)
+                    .font(size >= 48 ? .title3 : .headline)
                     .foregroundStyle(Color.accentColor)
             }
         }
-        .frame(width: 48, height: 48)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }
@@ -344,26 +354,65 @@ struct PressableCardStyle: ButtonStyle {
 
 // MARK: - Empty week
 
+/// A routine offered from the empty week, with when it was last done
+struct RoutineStartOption: Identifiable {
+    let routine: WorkoutRoutine
+    let lastDone: Date?
+    var id: UUID { routine.id }
+}
+
 struct EmptyWeekView: View {
     let isCurrentWeek: Bool
+    /// Routines to start from, next-up first
+    let routineOptions: [RoutineStartOption]
     let onStartWorkout: () -> Void
+    let onStartRoutine: (WorkoutRoutine) -> Void
+
+    private var showsRoutines: Bool { isCurrentWeek && !routineOptions.isEmpty }
 
     var body: some View {
         VStack(spacing: Spacing.sm) {
-            Image(systemName: isCurrentWeek ? "figure.strengthtraining.traditional" : "moon.zzz.fill")
-                .font(.largeTitle)
-                .foregroundStyle(isCurrentWeek ? Color.accentColor : Color.secondary)
-                .accessibilityHidden(true)
+            // The routines carry the card; the glyph would only push them down
+            if !showsRoutines {
+                Image(systemName: isCurrentWeek ? "figure.strengthtraining.traditional" : "moon.zzz.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(isCurrentWeek ? Color.accentColor : Color.secondary)
+                    .accessibilityHidden(true)
+            }
 
-            Text(isCurrentWeek ? "No workouts yet this week" : "Rest week")
-                .font(.headline)
+            VStack(spacing: Spacing.xxs) {
+                Text(isCurrentWeek ? "No workouts yet this week" : "Rest week")
+                    .font(.headline)
 
-            Text(isCurrentWeek ? "Start one now or from a routine with +." : "No workouts were logged this week.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
 
-            if isCurrentWeek {
+            if showsRoutines {
+                VStack(spacing: Spacing.xs) {
+                    ForEach(routineOptions) { option in
+                        Button {
+                            onStartRoutine(option.routine)
+                        } label: {
+                            RoutineStartRow(option: option)
+                        }
+                        .buttonStyle(PressableCardStyle())
+                    }
+                }
+                .padding(.top, Spacing.xxs)
+
+                Button(action: onStartWorkout) {
+                    Label("Empty Workout", systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, Spacing.xs)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .padding(.top, Spacing.xxs)
+            } else if isCurrentWeek {
                 Button(action: onStartWorkout) {
                     Label("Start Workout", systemImage: "plus")
                         .labelStyle(.titleAndIcon)
@@ -376,7 +425,58 @@ struct EmptyWeekView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, Spacing.lg)
+        .padding(.vertical, showsRoutines ? Spacing.md : Spacing.lg)
         .tempusCard()
+    }
+
+    private var subtitle: String {
+        if !isCurrentWeek { return "No workouts were logged this week." }
+        return routineOptions.isEmpty ? "Start one now or from a routine with +." : "Pick up where you left off."
+    }
+}
+
+/// One tap starts the routine
+private struct RoutineStartRow: View {
+    let option: RoutineStartOption
+
+    private var lastDoneText: String {
+        guard let date = option.lastDone else { return "Not done yet" }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Last done today" }
+        if calendar.isDateInYesterday(date) { return "Last done yesterday" }
+        return "Last done " + date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "en_GB")))
+    }
+
+    var body: some View {
+        HStack(spacing: Spacing.sm) {
+            RoutineTile(emoji: option.routine.emoji, size: 40)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(option.routine.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(lastDoneText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "play.fill")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(Color.accentColor, in: Circle())
+                .accessibilityHidden(true)
+        }
+        .padding(Spacing.xs)
+        .padding(.trailing, Spacing.xxs)
+        .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Start \(option.routine.name)")
+        .accessibilityValue(lastDoneText)
     }
 }
