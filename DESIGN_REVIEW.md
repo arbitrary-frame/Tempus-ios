@@ -235,6 +235,14 @@ Each phase is one feature branch and PR from `master`, in this order. Items mark
 - [x] Replaces the "Resume Unfinished Workout?" alert. A draft left when the app closes now shows in the bar.
 - [x] Starting another workout from Workouts, Routines or the calendar asks to Resume or "Discard and Start New". In the calendar sheet there's no Resume option; you resume from the bar.
 
+### Phase 3b: Workout Live Activity (`feature/workout-live-activity`)
+Builds on `ActiveWorkoutStore` from Phase 3.
+- [ ] ActivityKit Live Activity while a workout is in progress, on the Lock Screen and in the Dynamic Island. It shows the workout name, a live elapsed timer, and sets and exercises logged.
+- [ ] Start it when a workout starts and update it when sets are logged or the workout is minimised. End it on Finish or Discard, and recover a stale activity on launch.
+- [ ] Tapping it deep-links back into the logger (`tempus://workout`).
+- [ ] Widget extension target, `NSSupportsLiveActivities` and privacy manifest checks.
+- The rest timer stays parked. This activity covers the workout only.
+
 ### Phase 4: Workouts home (`feature/workouts-home-redesign`)
 - [ ] Hero card: large goal ring with volume and exercise metrics, readable deltas, and `numericText` transitions.
 - [ ] Swipeable weeks with a range label ("12–18 Oct") and an empty-week state.
