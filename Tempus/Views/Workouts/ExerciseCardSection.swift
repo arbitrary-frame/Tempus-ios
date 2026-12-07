@@ -339,8 +339,9 @@ struct SetRow: View {
     var isDeloadSuggestion: Bool = false
     @FocusState.Binding var focusedField: Bool
 
+    /// Ghost values are as faint as normal placeholders; deload suggestions keep a hint of teal
     private var ghostColor: Color {
-        isDeloadSuggestion ? .recovery.opacity(0.7) : Color(uiColor: .placeholderText)
+        isDeloadSuggestion ? .recovery.opacity(0.4) : Color(uiColor: .placeholderText)
     }
 
     /// Nothing entered yet and last session has values to fill it with
