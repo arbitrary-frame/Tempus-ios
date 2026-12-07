@@ -24,6 +24,8 @@ struct WorkoutLoggingView: View {
     @State private var showingDiscardConfirmation = false
     @State private var saveErrorMessage: String?
     @State private var previousWorkoutData: [UUID: WorkoutExerciseData] = [:]
+    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
+    @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
     @State private var routineSessions: [WorkoutEntry] = []
     @State private var addedSuggestions: [RoutineSuggestion] = []
     @State private var skippedSuggestions: [RoutineSuggestion] = []
@@ -86,6 +88,26 @@ struct WorkoutLoggingView: View {
     var body: some View {
         NavigationStack {
             List {
+                // Deload week guidance
+                if isDeloadWeek {
+                    Section {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Deload Week")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("~\(deloadWeightPercent)% weight, about half the sets. Stop well short of failure.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "arrow.down.right.circle.fill")
+                                .foregroundStyle(.teal)
+                                .symbolRenderingMode(.hierarchical)
+                        }
+                    }
+                    .listRowBackground(Color.teal.opacity(0.12))
+                }
+
                 // Suggestions based on recent sessions of this routine
                 if let routine = sourceRoutine, showingRoutineSuggestions,
                    !visibleAddedSuggestions.isEmpty || !skippedSuggestions.isEmpty {
@@ -127,6 +149,7 @@ struct WorkoutLoggingView: View {
                             ExerciseEntryView(
                                 exerciseEntry: $exerciseEntry,
                                 previousData: previousWorkoutData[exerciseEntry.exerciseID],
+                                deloadPercent: isDeloadWeek ? deloadWeightPercent : nil,
                                 focusedField: $focusedField
                             )
                         } header: {
@@ -385,17 +408,31 @@ struct WorkoutLoggingView: View {
         dismiss()
     }
 
-    /// Most recent logged data for each exercise, fetched once when the screen opens
+    /// Whether this workout's week is marked as a deload week
+    private var isDeloadWeek: Bool {
+        DeloadService.isDeloadWeek(workoutDate, raw: deloadWeeksRaw)
+    }
+
+    /// Most recent logged data for each exercise, fetched once when the screen opens.
+    /// Sessions in deload weeks are skipped (so suggestions never compound or carry
+    /// deload weights forward), unless an exercise has only ever been done in one.
     private func loadPreviousWorkoutData() -> [UUID: WorkoutExerciseData] {
         let descriptor = FetchDescriptor<WorkoutEntry>(sortBy: [SortDescriptor(\.workoutDate, order: .reverse)])
         let workouts = (try? modelContext.fetch(descriptor)) ?? []
-        var result: [UUID: WorkoutExerciseData] = [:]
+        var normal: [UUID: WorkoutExerciseData] = [:]
+        var any: [UUID: WorkoutExerciseData] = [:]
         for workout in workouts {
-            for exerciseData in workout.exercisesData where result[exerciseData.exerciseID] == nil {
-                result[exerciseData.exerciseID] = exerciseData
+            let inDeloadWeek = DeloadService.isDeloadWeek(workout.workoutDate, raw: deloadWeeksRaw)
+            for exerciseData in workout.exercisesData {
+                if any[exerciseData.exerciseID] == nil {
+                    any[exerciseData.exerciseID] = exerciseData
+                }
+                if !inDeloadWeek && normal[exerciseData.exerciseID] == nil {
+                    normal[exerciseData.exerciseID] = exerciseData
+                }
             }
         }
-        return result
+        return any.merging(normal) { _, normalSession in normalSession }
     }
 
     private func removeExercise(_ exercise: WorkoutExerciseEntry) {
@@ -538,10 +575,24 @@ struct WorkoutDraft: Codable {
 struct ExerciseEntryView: View {
     @Binding var exerciseEntry: WorkoutExerciseEntry
     let previousData: WorkoutExerciseData?
+    /// Set during a deload week: suggestions are scaled to this percentage with about half the sets
+    var deloadPercent: Int? = nil
     @FocusState.Binding var focusedField: Bool
 
     var body: some View {
         VStack(spacing: 12) {
+            // Deload guidance for this exercise
+            if let deloadPercent, let previous = previousData, !previous.sets.isEmpty {
+                Label {
+                    Text("Deload: \(DeloadService.deloadSetCount(from: previous.sets.count)) set\(DeloadService.deloadSetCount(from: previous.sets.count) == 1 ? "" : "s") at ↓\(deloadPercent)% of your last normal session")
+                } icon: {
+                    Image(systemName: "arrow.down.right")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.teal)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             // Previous workout preview
             if let previous = previousData {
                 VStack(alignment: .leading, spacing: 4) {
@@ -577,7 +628,12 @@ struct ExerciseEntryView: View {
             // Sets
             ForEach($exerciseEntry.sets) { $set in
                 HStack {
-                    SetEntryRow(set: $set, previousSet: previousSet(for: set), focusedField: $focusedField)
+                    SetEntryRow(
+                        set: $set,
+                        previousSet: previousSet(for: set),
+                        isDeloadSuggestion: deloadPercent != nil,
+                        focusedField: $focusedField
+                    )
 
                     // Delete set button (only show if more than 1 set)
                     if exerciseEntry.sets.count > 1 {
@@ -631,9 +687,16 @@ struct ExerciseEntryView: View {
 
     /// The matching set from last session (same position, or last session's final set
     /// if this session has more sets), used for placeholders and quick fill
+    /// During a deload, only the first ~half of sets get suggestions, scaled down.
     private func previousSet(for set: WorkoutSet) -> WorkoutSet? {
         guard let previousSets = previousData?.sets, !previousSets.isEmpty else { return nil }
         let index = exerciseEntry.sets.firstIndex { $0.id == set.id } ?? 0
+
+        if let deloadPercent {
+            guard index < DeloadService.deloadSetCount(from: previousSets.count) else { return nil }
+            return DeloadService.deloadSet(from: previousSets[min(index, previousSets.count - 1)], percent: deloadPercent)
+        }
+
         return index < previousSets.count ? previousSets[index] : previousSets.last
     }
 
@@ -686,7 +749,13 @@ struct SetEntryRow: View {
     @Binding var set: WorkoutSet
     /// Last session's equivalent set, shown as placeholders
     var previousSet: WorkoutSet? = nil
+    /// Suggestions are deload values: shown in teal so they're clearly not normal weights
+    var isDeloadSuggestion: Bool = false
     @FocusState.Binding var focusedField: Bool
+
+    private var suggestionColor: Color {
+        isDeloadSuggestion ? .teal : Color(uiColor: .placeholderText)
+    }
 
     /// Nothing entered for this set yet
     private var isEmpty: Bool {
@@ -737,12 +806,12 @@ struct SetEntryRow: View {
                     }
 
                     // Weight field
-                    TextField(weightPlaceholder(at: index), text: Binding(
+                    TextField("", text: Binding(
                         get: { weightRep.weight == 0 ? "" : "\(weightRep.weight)" },
                         set: { newValue in
                             weightRep.weight = Double(newValue.replacingOccurrences(of: ",", with: ".")) ?? 0
                         }
-                    ))
+                    ), prompt: Text(weightPlaceholder(at: index)).foregroundStyle(previousEntry(at: index) != nil ? suggestionColor : Color(uiColor: .placeholderText)))
                     .keyboardType(.decimalPad)
                     .textFieldStyle(.roundedBorder)
                     .focused($focusedField)
@@ -753,12 +822,12 @@ struct SetEntryRow: View {
                         .foregroundStyle(.secondary)
 
                     // Reps field
-                    TextField(repsPlaceholder(at: index), text: Binding(
+                    TextField("", text: Binding(
                         get: { weightRep.reps == 0 ? "" : "\(weightRep.reps)" },
                         set: { newValue in
                             weightRep.reps = Int(newValue) ?? 0
                         }
-                    ))
+                    ), prompt: Text(repsPlaceholder(at: index)).foregroundStyle(previousEntry(at: index) != nil ? suggestionColor : Color(uiColor: .placeholderText)))
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
                     .focused($focusedField)
@@ -770,11 +839,11 @@ struct SetEntryRow: View {
                             fillFromPrevious()
                         } label: {
                             Image(systemName: "checkmark.circle")
-                                .foregroundStyle(.accent)
+                                .foregroundStyle(isDeloadSuggestion ? .teal : .accentColor)
                                 .symbolRenderingMode(.hierarchical)
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("Use last session's values")
+                        .accessibilityLabel(isDeloadSuggestion ? "Use deload values" : "Use last session's values")
                     }
 
                     // Delete drop set button (only for drops, not main set)

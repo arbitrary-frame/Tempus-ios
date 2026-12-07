@@ -77,6 +77,7 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Utilities/ExerciseTagConstants.swift` - Predefined exercise tags (`ExerciseTag.unilateral`)
 - `Tempus/Services/AnalyticsService.swift` - Analytics calculations (PRs, 1RM, streaks, goals) - always keyed by exercise **ID**, never name
 - `Tempus/Services/WorkoutSuggestionService.swift` - History-based suggestions: insert position, routine suggestions/skipped exercises, picker ordering. Only exercises with logged weight/reps count as "done"; thresholds are constants at the top
+- `Tempus/Services/DeloadService.swift` - Deload weeks (stored as week-start dates in UserDefaults, no schema change), 6-week prompt rule, deload weight/set maths. Suggestions always use the last **non-deload** session
 
 ### Core Views
 - `Tempus/Views/Workouts/WorkoutsListView.swift` - Main landing page with weekly stats

@@ -237,6 +237,22 @@ struct WorkoutsListContent: View {
 
     private let calendar = Calendar.current
 
+    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
+    @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
+
+    /// Weeks without a deload, when it's time to suggest one (current week only)
+    private var deloadSuggestionWeeks: Int? {
+        guard weekOffset == 0,
+              DeloadService.shouldSuggestDeload(raw: deloadWeeksRaw, firstWorkoutDate: allWorkouts.last?.workoutDate) else {
+            return nil
+        }
+        return DeloadService.weeksWithoutDeload(raw: deloadWeeksRaw, firstWorkoutDate: allWorkouts.last?.workoutDate)
+    }
+
+    private var isDisplayedWeekDeload: Bool {
+        DeloadService.isDeloadWeek(currentWeekStart, raw: deloadWeeksRaw)
+    }
+
     // Computed week boundaries based on weekOffset
     private var currentWeekStart: Date {
         let now = Date()
@@ -296,6 +312,30 @@ struct WorkoutsListContent: View {
 
     var body: some View {
         List {
+            // Deload prompt (stays until a deload week is started) or deload week indicator
+            if let weeks = deloadSuggestionWeeks {
+                Section {
+                    DeloadPromptRow(weeksWithoutDeload: weeks) {
+                        HapticManager.shared.trigger(.success)
+                        withAnimation(.snappy) {
+                            deloadWeeksRaw = DeloadService.settingDeload(true, forWeekOf: Date(), raw: deloadWeeksRaw)
+                        }
+                    }
+                }
+            } else if isDisplayedWeekDeload {
+                Section {
+                    Label {
+                        Text("Deload week · ~\(deloadWeightPercent)% weight, about half the sets")
+                            .font(.subheadline)
+                    } icon: {
+                        Image(systemName: "arrow.down.right.circle.fill")
+                            .foregroundStyle(.teal)
+                            .symbolRenderingMode(.hierarchical)
+                    }
+                }
+                .listRowBackground(Color.teal.opacity(0.12))
+            }
+
             // Week Navigation as header (scrolls with list, buttons use callbacks!)
             Section {
                 HStack(spacing: 0) {
@@ -947,4 +987,34 @@ private func formatWeightChange(_ change: Int) -> String {
 struct ResumedDraft: Identifiable {
     let id = UUID()
     let draft: WorkoutDraft
+}
+
+/// Subtle prompt shown on the Workouts tab once it's been a while since the last deload
+struct DeloadPromptRow: View {
+    let weeksWithoutDeload: Int
+    let onStartDeload: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.down.right.circle")
+                .font(.title3)
+                .foregroundStyle(.teal)
+                .symbolRenderingMode(.hierarchical)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(weeksWithoutDeload) weeks without a deload")
+                    .font(.subheadline.weight(.semibold))
+                Text("A lighter week helps clear built-up fatigue")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            Button("Deload", action: onStartDeload)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.teal)
+        }
+    }
 }

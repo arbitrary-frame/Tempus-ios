@@ -4,6 +4,25 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Deload Weeks] - 2026-12-07
+
+**Added:**
+- **Deload Prompt** on the Workouts tab
+  - Appears from the 6th week without a deload (counted from your first workout if you've never deloaded) and stays until a deload week is started
+  - Turns into a "Deload week" indicator once the week is marked; also shown when browsing back to past deload weeks
+- **Deload Settings** (Settings → Deload)
+  - "Deload This Week" toggle, usable at any time
+  - Deload weight from 70–90% (default 85%)
+- **Deload Suggestions** when logging during a deload week
+  - Teal "Deload Week" strip and a per-exercise note, e.g. "Deload: 2 sets at ↓85% of your last normal session"
+  - Teal placeholders at ~85% of your last normal weights (rounded down to 2.5kg) for about half the sets; ✓ fills them in
+- **Volume Chart:** deload weeks shaded teal with a legend and label
+
+**Changed:**
+- Last-session suggestions (placeholders, ✓ fill, last-session chips) now skip sessions from deload weeks, so deloads never compound and normal weights return the week after
+- Export/import includes deload weeks and the deload weight setting (older exports still import)
+- Reset App also clears deload data
+
 ### [Last Session Pre-fill and Routine Updates] - 2026-12-05
 
 **Added:**
