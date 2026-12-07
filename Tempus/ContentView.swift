@@ -8,44 +8,36 @@
 import SwiftUI
 import SwiftData
 
+/// Top-level sections. Settings lives behind the gear on the Workouts tab.
+enum AppTab: Hashable {
+    case workouts, routines, exercises, progress
+}
+
 struct ContentView: View {
-    @Binding var selectedTab: Int
+    @Binding var selectedTab: AppTab
     @Binding var postOnboardingAction: PostOnboardingAction
     @State private var showPresetBrowser = false
     @State private var showWorkoutLogger = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            WorkoutsListView(showWorkoutLoggerFromOnboarding: $showWorkoutLogger)
-                .tabItem {
-                    Label("Workouts", systemImage: "figure.strengthtraining.traditional")
-                }
-                .tag(0)
+            Tab("Workouts", systemImage: "figure.strengthtraining.traditional", value: AppTab.workouts) {
+                WorkoutsListView(showWorkoutLoggerFromOnboarding: $showWorkoutLogger)
+            }
 
-            WorkoutRoutinesListView()
-                .tabItem {
-                    Label("Routines", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .tag(1)
+            Tab("Routines", systemImage: "arrow.triangle.2.circlepath", value: AppTab.routines) {
+                WorkoutRoutinesListView()
+            }
 
-            ExercisesListView(showPresetBrowserFromOnboarding: $showPresetBrowser)
-                .tabItem {
-                    Label("Exercises", systemImage: "list.bullet.clipboard")
-                }
-                .tag(2)
+            Tab("Exercises", systemImage: "list.bullet.clipboard", value: AppTab.exercises) {
+                ExercisesListView(showPresetBrowserFromOnboarding: $showPresetBrowser)
+            }
 
-            AnalyticsView()
-                .tabItem {
-                    Label("Analytics", systemImage: "chart.line.uptrend.xyaxis")
-                }
-                .tag(3)
-
-            SettingsView()
-                .tabItem {
-                    Label("Settings", systemImage: "gearshape")
-                }
-                .tag(4)
+            Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) {
+                AnalyticsView()
+            }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .onAppear {
             handlePostOnboardingAction()
         }
@@ -55,12 +47,12 @@ struct ContentView: View {
         switch postOnboardingAction {
         case .browsePresets:
             // The Exercises tab presents the browser when it appears
-            selectedTab = 2
+            selectedTab = .exercises
             showPresetBrowser = true
             postOnboardingAction = .none
         case .createWorkout:
             // The Workouts tab presents the logger when it appears
-            selectedTab = 0
+            selectedTab = .workouts
             showWorkoutLogger = true
             postOnboardingAction = .none
         case .none:
@@ -70,6 +62,6 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView(selectedTab: .constant(0), postOnboardingAction: .constant(.none))
+    ContentView(selectedTab: .constant(.workouts), postOnboardingAction: .constant(.none))
         .modelContainer(for: [Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
 }

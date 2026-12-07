@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
     @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = true
+    @Environment(\.dismiss) private var dismiss
 
     @State private var exportItem: ExportItem?
     @State private var showingResetConfirmation = false
@@ -172,6 +173,13 @@ struct SettingsView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .close) {
+                        dismiss()
+                    }
+                }
+            }
             .sheet(item: $exportItem) { item in
                 ShareSheet(items: [item.url])
                     .presentationDetents([.medium, .large])

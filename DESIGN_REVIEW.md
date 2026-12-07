@@ -213,11 +213,11 @@ Each phase is one feature branch and PR from `master`, in this order. Items mark
 - [x] Removed dead code: `SimpleStatsCard`, `WorkoutStatsCard`, `WeekNavigationView`, `TempusColors.swift`.
 
 ### Phase 1: App shell (`feature/app-shell-redesign`)
-- [ ] Migrate to the `Tab` API with 4 tabs. Rename Analytics → Progress. Move Settings to a toolbar gear on Workouts.
-- [ ] `.tabBarMinimizeBehavior(.onScrollDown)`.
-- [ ] Toolbar grouping with `ToolbarSpacer`, a `.glassProminent` primary action, and no mixed text and icons in one group.
-- [ ] Streak badge on Workouts only, using `flame.fill`, with a neutral or hidden state at 0.
-- [ ] Update deep link handling (`tempus://workouts`) for the new tab indices.
+- [x] `Tab` API with 4 tabs (`AppTab` enum). Analytics renamed to Progress. Settings opens as a sheet from a gear on the Workouts toolbar, with a system close button.
+- [x] `.tabBarMinimizeBehavior(.onScrollDown)`.
+- [x] Toolbar grouping: on Workouts the gear sits leading and the streak (status) is separated from calendar and add (actions) with `ToolbarSpacer`. In the logger and editor, Save gets its own `.glassProminent` group and greys out while disabled.
+- [x] Streak badge on Workouts only, using `flame.fill`. At 0 it shows an outline flame with no number. Added a VoiceOver label and a `numericText` transition.
+- [x] Deep link (`tempus://workouts`) and onboarding hand-off moved to `AppTab`.
 
 ### Phase 2: Logger redesign (`feature/logger-redesign`)
 - [ ] One card per exercise with column headers, pill numeric fields (large rounded numerals), and ghost values from last session.

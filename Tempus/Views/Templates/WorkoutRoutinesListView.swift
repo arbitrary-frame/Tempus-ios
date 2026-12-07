@@ -11,8 +11,6 @@ import SwiftData
 struct WorkoutRoutinesListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
-    @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
-    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
     @State private var saveErrorMessage: String?
     @State private var showingCreateForm = false
     @State private var showingPresetBrowser = false
@@ -21,9 +19,6 @@ struct WorkoutRoutinesListView: View {
     @State private var routineToDelete: WorkoutRoutine?
     @State private var showingDeleteConfirmation = false
 
-    private var currentStreak: Int {
-        AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
-    }
 
     var body: some View {
         NavigationStack {
@@ -118,8 +113,6 @@ struct WorkoutRoutinesListView: View {
             .saveErrorAlert(message: $saveErrorMessage)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
-
                     Menu {
                         Button {
                             showingCreateForm = true

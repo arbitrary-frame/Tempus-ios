@@ -12,7 +12,6 @@ struct ExercisesListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
-    @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
     @Binding var showPresetBrowserFromOnboarding: Bool
     @State private var saveErrorMessage: String?
     @State private var searchText = ""
@@ -25,9 +24,6 @@ struct ExercisesListView: View {
     @State private var showingCannotDeleteAlert = false
     @State private var exerciseToDelete: Exercise?
 
-    private var currentStreak: Int {
-        AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
-    }
 
     var filteredExercises: [Exercise] {
         if searchText.isEmpty {
@@ -224,8 +220,6 @@ struct ExercisesListView: View {
             .searchable(text: $searchText, prompt: "Search exercises")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
-
                     Menu {
                         Button {
                             showingCreateForm = true

@@ -84,8 +84,8 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Views/Workouts/WorkoutsListView.swift` - Main landing page with weekly stats
 - `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout entry form
 - `Tempus/Views/Exercises/ExercisesListView.swift` - Exercise library
-- `Tempus/Views/Analytics/AnalyticsView.swift` - Analytics dashboard
-- `Tempus/Views/Settings/SettingsView.swift` - App settings
+- `Tempus/Views/Analytics/AnalyticsView.swift` - Progress tab (analytics dashboard)
+- `Tempus/Views/Settings/SettingsView.swift` - App settings (sheet from the gear on the Workouts tab)
 
 ### Widget Files
 - `TempusWidget/WorkoutStatsProvider.swift` - Shared data provider for all widgets

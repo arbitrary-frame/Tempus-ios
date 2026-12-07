@@ -14,22 +14,14 @@ struct AnalyticsView: View {
     @Query private var exercises: [Exercise]
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
 
-    // Total weeks where the goal was met
-    private var totalGoalsMet: Int {
-        AnalyticsService.totalGoalsMet(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
-    }
 
-    // Consecutive weeks meeting the goal
-    private var currentStreak: Int {
-        AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
-    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if workouts.isEmpty {
                     ContentUnavailableView {
-                        Label("No Analytics Yet", systemImage: "chart.line.uptrend.xyaxis")
+                        Label("No Progress Yet", systemImage: "chart.line.uptrend.xyaxis")
                     } description: {
                         Text("Log your first workout to see progress")
                     }
@@ -53,21 +45,20 @@ struct AnalyticsView: View {
                     .background(Color.appBackground)
                 }
             }
-            .navigationTitle("Analytics")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
-                }
-            }
+            .navigationTitle("Progress")
         }
     }
 }
 
 // MARK: - Streak Badge Component
+/// Consecutive weeks meeting the weekly goal. Shown on the Workouts tab only.
+/// At 0 it shows a quiet outline flame instead of a "0".
 struct StreakBadge: View {
     let currentStreak: Int
     let weeklyGoal: Int
     @State private var showingInfo = false
+
+    private var isActive: Bool { currentStreak > 0 }
 
     var body: some View {
         Button {
@@ -75,19 +66,21 @@ struct StreakBadge: View {
             showingInfo = true
         } label: {
             HStack(spacing: 4) {
-                Text("🔥")
-                    .font(.headline)
-                Text("\(currentStreak)")
-                    .font(.metric(.headline))
-                    .foregroundStyle(.primary)
+                Image(systemName: isActive ? "flame.fill" : "flame")
+                    .symbolRenderingMode(isActive ? .multicolor : .monochrome)
+                    .foregroundStyle(isActive ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                if isActive {
+                    Text("\(currentStreak)")
+                        .font(.metric(.headline))
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText(value: Double(currentStreak)))
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
         }
-        .buttonStyle(NoHighlightButtonStyle())
+        .accessibilityLabel(isActive ? "Week streak: \(currentStreak)" : "No week streak yet")
         .popover(isPresented: $showingInfo, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Week Streak")
+                Text(isActive ? "\(currentStreak)-Week Streak" : "Week Streak")
                     .font(.headline)
 
                 Text("Consecutive weeks meeting your goal of \(weeklyGoal) workout\(weeklyGoal == 1 ? "" : "s") per week.")
@@ -98,14 +91,6 @@ struct StreakBadge: View {
             .frame(width: 240)
             .presentationCompactAdaptation(.popover)
         }
-    }
-}
-
-// MARK: - Custom Button Style
-struct NoHighlightButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.9 : 1.0)
     }
 }
 
