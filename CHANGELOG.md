@@ -4,6 +4,16 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 3b: Workout Live Activity] - 2026-12-07
+
+**Added:**
+- **Live Activity** while a workout is in progress
+  - Lock Screen: workout name, sets and exercises logged, and a live elapsed timer
+  - Dynamic Island: workout icon and timer (compact), plus name and progress when expanded
+  - Updates as sets are logged; ends on Finish or Discard
+  - Tap to open the workout in progress
+  - Starts only when logging today's workout; respects the Live Activities setting
+
 ### [Redesign Phase 3: In-Progress Workout Bar] - 2026-12-07
 
 **Added:**

@@ -6,6 +6,7 @@
 //  shown above the tab bar while one exists, and the prompt shown when starting another.
 //
 
+import ActivityKit
 import SwiftUI
 
 // MARK: - Store
@@ -24,9 +25,18 @@ final class ActiveWorkoutStore {
     /// Presents the logger for `draft` (from the tab bar accessory or the in-progress prompt)
     var isShowingLogger = false
 
+    /// A logger is on screen (set by the logger itself), so there's nothing to resume into
+    var isLoggerOpen = false
+
     private init() {
         if let saved = WorkoutDraft.load(), !saved.exercises.isEmpty {
             draft = saved
+        }
+        // Bring the Live Activity in line with what's actually in progress
+        if let draft, let startedAt = draft.startedAt, Calendar.current.isDateInToday(draft.date) {
+            WorkoutActivityController.shared.startOrUpdate(state: draft.activityState, startedAt: startedAt)
+        } else {
+            WorkoutActivityController.shared.endAll()
         }
     }
 
@@ -44,10 +54,11 @@ final class ActiveWorkoutStore {
     func clear() {
         WorkoutDraft.clear()
         draft = nil
+        WorkoutActivityController.shared.endAll()
     }
 
     func resume() {
-        guard draft != nil else { return }
+        guard draft != nil, !isLoggerOpen else { return }
         isShowingLogger = true
     }
 }
@@ -56,6 +67,56 @@ extension WorkoutDraft {
     /// Sets with a weight or reps entered
     var loggedSetCount: Int {
         exercises.reduce(0) { $0 + $1.sets.filter(\.hasData).count }
+    }
+
+    var activityState: WorkoutActivityAttributes.ContentState {
+        .init(workoutName: name, loggedSets: loggedSetCount, exerciseCount: exercises.count)
+    }
+}
+
+// MARK: - Live Activity
+
+/// Starts, updates and ends the Lock Screen / Dynamic Island Live Activity for the
+/// workout in progress. Only one runs at a time.
+@MainActor
+final class WorkoutActivityController {
+    static let shared = WorkoutActivityController()
+
+    private var lastState: WorkoutActivityAttributes.ContentState?
+
+    private init() {}
+
+    private var current: Activity<WorkoutActivityAttributes>? {
+        Activity<WorkoutActivityAttributes>.activities.first
+    }
+
+    /// Starts an activity for this workout, or updates the one already running
+    func startOrUpdate(state: WorkoutActivityAttributes.ContentState, startedAt: Date) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let content = ActivityContent(state: state, staleDate: nil)
+
+        if let activity = current, activity.attributes.startedAt == startedAt {
+            guard state != lastState else { return }
+            lastState = state
+            Task { await activity.update(content) }
+            return
+        }
+
+        // A different workout (or none): replace whatever is running
+        endAll()
+        do {
+            _ = try Activity.request(attributes: WorkoutActivityAttributes(startedAt: startedAt), content: content)
+            lastState = state
+        } catch {
+            print("DEBUG: Live Activity request failed: \(error)")
+        }
+    }
+
+    func endAll() {
+        lastState = nil
+        for activity in Activity<WorkoutActivityAttributes>.activities {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
     }
 }
 

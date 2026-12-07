@@ -237,10 +237,10 @@ Each phase is one feature branch and PR from `master`, in this order. Items mark
 
 ### Phase 3b: Workout Live Activity (`feature/workout-live-activity`)
 Builds on `ActiveWorkoutStore` from Phase 3.
-- [ ] ActivityKit Live Activity while a workout is in progress, on the Lock Screen and in the Dynamic Island. It shows the workout name, a live elapsed timer, and sets and exercises logged.
-- [ ] Start it when a workout starts and update it when sets are logged or the workout is minimised. End it on Finish or Discard, and recover a stale activity on launch.
-- [ ] Tapping it deep-links back into the logger (`tempus://workout`).
-- [ ] Widget extension target, `NSSupportsLiveActivities` and privacy manifest checks.
+- [x] `WorkoutActivityAttributes` is shared with the widget extension. `WorkoutLiveActivity` renders the Lock Screen and the Dynamic Island (compact, minimal and expanded): workout name, a system-rendered elapsed timer, and sets and exercises logged.
+- [x] `WorkoutActivityController` starts the activity when the logger opens for today, updates it as sets are logged or the name changes, and ends it on Finish or Discard (via `ActiveWorkoutStore.clear()`). On launch it reconciles: it restarts the activity for today's draft, or ends any stale one.
+- [x] Tapping it opens `tempus://workout`, which reopens the logger, or does nothing if the logger is already on screen.
+- [x] `NSSupportsLiveActivities` is set in the app's build settings. ActivityKit needs no privacy-manifest change.
 - The rest timer stays parked. This activity covers the workout only.
 
 ### Phase 4: Workouts home (`feature/workouts-home-redesign`)
