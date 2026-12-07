@@ -4,6 +4,24 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 2: Workout Logger] - 2026-12-07
+
+**Added:**
+- **Exercise Cards** in the logger and workout editor
+  - One card per exercise with SET / KG / REPS headings and large rounded number fields
+  - Last session's values shown as ghost text (faint teal during a deload week)
+  - Tap the exercise name to open lift history; tap the trash icon to remove the exercise; long-press the header to add a note
+- **Set Actions:** swipe a set left to delete it; long-press a set to add or remove drop sets
+- **Floating Bottom Bar:** elapsed time (when logging today), sets logged and exercise count, Add Exercise, and Finish
+- **Workout Summary** after Finish: duration, volume, sets, exercises and any new personal records (best estimated 1RM beaten)
+- **One-tap Reorder** button in the logger toolbar
+
+**Changed:**
+- New workouts are named after the routine (or "Workout") without a date suffix; the date is shown separately. Changing the date no longer renames the workout
+- Finish in the bottom bar replaces Save at the top of the logger; the editor keeps a prominent Save
+- The ✓ quick-fill on empty sets fills in last session's (or deload) values in one tap, then hides
+- Per-set "Add Drop" and minus buttons replaced by swipe and long-press actions
+
 ### [Redesign Phase 1: App Shell] - 2026-12-07
 
 **Changed:**
