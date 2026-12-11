@@ -18,6 +18,7 @@ struct SettingsView: View {
     @AppStorage("userName") private var userName: String = ""
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
     @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
+    @AppStorage(RoutineArchive.key) private var archivedRoutinesRaw: String = ""
     @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = true
     @Environment(\.dismiss) private var dismiss
@@ -269,7 +270,8 @@ struct SettingsView: View {
             userName: userName,
             weeklyWorkoutGoal: weeklyWorkoutGoal,
             deloadWeeks: DeloadService.weekKeys(from: deloadWeeksRaw).sorted(),
-            deloadWeightPercent: deloadWeightPercent
+            deloadWeightPercent: deloadWeightPercent,
+            archivedRoutineIDs: RoutineArchive.ids(from: archivedRoutinesRaw).sorted()
         )
 
         let exportModel = ExportData(
@@ -456,6 +458,9 @@ struct SettingsView: View {
 
         userName = data.userSettings.userName
         weeklyWorkoutGoal = data.userSettings.weeklyWorkoutGoal
+        if let archivedIDs = data.userSettings.archivedRoutineIDs {
+            archivedRoutinesRaw = RoutineArchive.rawValue(from: Set(archivedIDs))
+        }
         if let weeks = data.userSettings.deloadWeeks {
             deloadWeeksRaw = DeloadService.rawValue(from: Set(weeks))
         }
@@ -502,6 +507,7 @@ struct SettingsView: View {
         weeklyWorkoutGoal = 3
         hasCompletedOnboarding = false
         deloadWeeksRaw = ""
+        archivedRoutinesRaw = ""
         deloadWeightPercent = DeloadService.defaultWeightPercent
 
         // Trigger success haptic
@@ -623,6 +629,8 @@ struct ExportUserSettings: Codable, Sendable {
     /// Week-start dates ("yyyy-MM-dd") marked as deload weeks. Optional for older exports.
     var deloadWeeks: [String]? = nil
     var deloadWeightPercent: Int? = nil
+    /// Routines hidden from the start pickers. Optional for older exports.
+    var archivedRoutineIDs: [String]? = nil
 }
 
 struct ExportMetadata: Codable, Sendable {

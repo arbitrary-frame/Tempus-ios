@@ -79,6 +79,7 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Services/AnalyticsService.swift` - Analytics calculations (PRs, 1RM, streaks, goals) - always keyed by exercise **ID**, never name
 - `Tempus/Services/WorkoutSuggestionService.swift` - History-based suggestions: insert position, routine suggestions/skipped exercises, picker ordering. Only exercises with logged weight/reps count as "done"; thresholds are constants at the top
 - `Tempus/Services/WorkoutDurationStore.swift` - How long each live-logged workout took, keyed by workout ID in UserDefaults (no schema change); shown on workout cards and included in export/import
+- `Tempus/Services/RoutineArchive.swift` - Archived routine IDs in UserDefaults (`@AppStorage(RoutineArchive.key)`). Archived routines are hidden from the Routines list and every start picker (use `RoutineArchive.active(...)`), restorable from `ArchivedRoutinesView`
 - `Tempus/Services/DeloadService.swift` - Deload weeks (stored as week-start dates in UserDefaults, no schema change), 6-week prompt rule, deload weight/set maths. Suggestions always use the last **non-deload** session
 
 ### Core Views

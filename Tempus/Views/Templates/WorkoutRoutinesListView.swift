@@ -10,7 +10,8 @@ import SwiftData
 
 struct WorkoutRoutinesListView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
+    @Query(sort: \WorkoutRoutine.name) private var allRoutines: [WorkoutRoutine]
+    @AppStorage(RoutineArchive.key) private var archivedRoutinesRaw: String = ""
     @State private var saveErrorMessage: String?
     @State private var showingCreateForm = false
     @State private var showingPresetBrowser = false
@@ -20,11 +21,13 @@ struct WorkoutRoutinesListView: View {
     @State private var routineToDelete: WorkoutRoutine?
     @State private var showingDeleteConfirmation = false
 
+    private var routines: [WorkoutRoutine] { RoutineArchive.active(allRoutines, raw: archivedRoutinesRaw) }
+    private var archivedCount: Int { RoutineArchive.archived(allRoutines, raw: archivedRoutinesRaw).count }
 
     var body: some View {
         NavigationStack {
             Group {
-                if routines.isEmpty {
+                if routines.isEmpty && archivedCount == 0 {
                     VStack(spacing: 0) {
                         Spacer()
 
@@ -75,6 +78,28 @@ struct WorkoutRoutinesListView: View {
                     }
                 } else {
                     List {
+                        // Archive entry point, matching the Exercises tab
+                        if archivedCount > 0 {
+                            Section {
+                                NavigationLink(destination: ArchivedRoutinesView()) {
+                                    HStack {
+                                        Image(systemName: "archivebox")
+                                            .font(.title3)
+                                            .symbolRenderingMode(.hierarchical)
+                                            .foregroundStyle(.secondary)
+                                        Text("Archived")
+                                            .font(.headline)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Text("\(archivedCount)")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                            }
+                        }
+
                         ForEach(routines) { routine in
                             Button {
                                 selectedRoutine = routine
@@ -97,6 +122,13 @@ struct WorkoutRoutinesListView: View {
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+
+                                Button {
+                                    archive(routine)
+                                } label: {
+                                    Label("Archive", systemImage: "archivebox")
+                                }
+                                .tint(.gray)
 
                                 Button {
                                     if ActiveWorkoutStore.shared.draft != nil {
@@ -164,14 +196,23 @@ struct WorkoutRoutinesListView: View {
         }
     }
 
+    private func archive(_ routine: WorkoutRoutine) {
+        HapticManager.shared.trigger(.success)
+        withAnimation(.snappy) {
+            archivedRoutinesRaw = RoutineArchive.setting(true, for: routine.id, raw: archivedRoutinesRaw)
+        }
+    }
+
     private func confirmDelete() {
         guard let routine = routineToDelete else { return }
+        let routineID = routine.id
         modelContext.delete(routine)
         if let error = modelContext.saveOrRollback() {
             saveErrorMessage = error
             HapticManager.shared.trigger(.error)
             return
         }
+        archivedRoutinesRaw = RoutineArchive.setting(false, for: routineID, raw: archivedRoutinesRaw)
         HapticManager.shared.trigger(.success)
         routineToDelete = nil
     }

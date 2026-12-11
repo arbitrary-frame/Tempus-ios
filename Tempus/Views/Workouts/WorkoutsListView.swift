@@ -11,7 +11,11 @@ import SwiftData
 struct WorkoutsListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
-    @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
+    @Query(sort: \WorkoutRoutine.name) private var allRoutines: [WorkoutRoutine]
+    @AppStorage(RoutineArchive.key) private var archivedRoutinesRaw: String = ""
+
+    /// Archived routines can't be started
+    private var routines: [WorkoutRoutine] { RoutineArchive.active(allRoutines, raw: archivedRoutinesRaw) }
 
     @Binding var showWorkoutLoggerFromOnboarding: Bool
     @State private var showingWorkoutLogging = false
