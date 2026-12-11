@@ -221,6 +221,7 @@ struct WorkoutsListView: View {
 
     private func deleteWorkout(_ workout: WorkoutEntry) {
         HapticManager.shared.trigger(.warning)
+        let workoutID = workout.id
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
             modelContext.delete(workout)
         }
@@ -232,6 +233,7 @@ struct WorkoutsListView: View {
             saveErrorMessage = error.localizedDescription
             return
         }
+        WorkoutDurationStore.setDuration(nil, for: workoutID)
 
         WidgetRefresher.reloadAll()
     }

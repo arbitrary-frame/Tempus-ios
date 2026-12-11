@@ -272,6 +272,12 @@ struct WorkoutCardView: View {
         return Self.dayFormatter.string(from: workout.workoutDate)
     }
 
+    /// "Fri 16 Oct · 52 min" when the workout was timed
+    private var dateLine: String {
+        guard let seconds = WorkoutDurationStore.duration(for: workout.id), seconds >= 60 else { return dateText }
+        return "\(dateText) · \(WorkoutSummaryView.durationString(seconds))"
+    }
+
     var body: some View {
         HStack(spacing: Spacing.sm) {
             tile
@@ -294,8 +300,8 @@ struct WorkoutCardView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
-                Text(dateText)
-                    .font(.caption)
+                Text(dateLine)
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.tertiary)
             }
 

@@ -222,8 +222,23 @@ struct WorkoutLoggingView: View {
                 }
             }
             .safeAreaBar(edge: .bottom) {
-                // Hidden while typing so the keyboard has room
-                if !focusedField {
+                if focusedField {
+                    // While typing, only Add Exercise stays, floating above the keyboard
+                    HStack {
+                        Spacer()
+                        Button { showingExercisePicker = true } label: {
+                            Image(systemName: "plus")
+                                .font(.title3.weight(.semibold))
+                                .frame(width: 50, height: 50)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Add exercise")
+                    }
+                    .padding(.horizontal, Spacing.md)
+                    .padding(.bottom, Spacing.xs)
+                    .transition(.opacity)
+                } else {
                     LoggingBottomBar(
                         startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
                         loggedSets: loggedSetCount,
@@ -482,6 +497,8 @@ struct WorkoutLoggingView: View {
             exercisesData: exercisesData,
             notes: workoutNotes.isEmpty ? nil : workoutNotes
         )
+        // Only meaningful when logged live, today
+        let duration = Calendar.current.isDateInToday(workoutDate) ? Date().timeIntervalSince(startedAt) : nil
 
         modelContext.insert(workout)
 
@@ -497,6 +514,7 @@ struct WorkoutLoggingView: View {
             return
         }
 
+        WorkoutDurationStore.setDuration(duration, for: workout.id)
         ActiveWorkoutStore.shared.clear()
         HapticManager.shared.trigger(.success)
         WidgetRefresher.reloadAll()
@@ -504,7 +522,7 @@ struct WorkoutLoggingView: View {
         // Show the summary; dismissing it closes the logger
         summary = WorkoutSummary(
             name: workoutName,
-            duration: Calendar.current.isDateInToday(workoutDate) ? Date().timeIntervalSince(startedAt) : nil,
+            duration: duration,
             volume: workout.totalVolume,
             setCount: exercisesData.reduce(0) { $0 + $1.sets.filter(\.hasData).count },
             exerciseCount: exercisesData.count,
