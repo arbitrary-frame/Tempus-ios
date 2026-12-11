@@ -3,9 +3,9 @@
 //  Tempus
 //
 //  One exercise in the logger or editor, drawn as an inset-grouped List section (a card):
-//  header with a "⋯" menu, last session, column headings, one row per set and the set buttons.
-//  Each set is its own row so it can be swiped to delete; drop sets live in the row's
-//  long-press menu.
+//  header (name → history, trash, long-press for a note), last session, column headings,
+//  one row per set and the set buttons. Each set is its own row: swipe left to delete,
+//  swipe right to add a drop set (also in the long-press menu).
 //
 
 import SwiftUI
@@ -62,6 +62,14 @@ struct ExerciseCardSection: View {
                 )
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 12))
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button {
+                        addDropSet(to: $set)
+                    } label: {
+                        Label("Drop Set", systemImage: "arrow.turn.down.right")
+                    }
+                    .tint(.accentColor)
+                }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     if entry.sets.count > 1 {
                         Button(role: .destructive) {
@@ -92,6 +100,28 @@ struct ExerciseCardSection: View {
                             deleteSet(set)
                         } label: {
                             Label("Delete Set", systemImage: "trash")
+                        }
+                    }
+                }
+
+                // Each drop set is its own row, so adding one is a plain row insert
+                ForEach(set.weightsAndReps.dropFirst()) { drop in
+                    if let dropIndex = set.weightsAndReps.firstIndex(where: { $0.id == drop.id }) {
+                        SetRow(
+                            set: $set,
+                            previousSet: previousSet(for: set),
+                            index: dropIndex,
+                            isDeloadSuggestion: deloadPercent != nil,
+                            focusedField: $focusedField
+                        )
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 6, trailing: 12))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                removeDrop(drop.id, from: $set)
+                            } label: {
+                                Label("Remove Drop", systemImage: "trash")
+                            }
                         }
                     }
                 }
@@ -326,6 +356,13 @@ struct ExerciseCardSection: View {
         }
     }
 
+    private func removeDrop(_ id: UUID, from set: Binding<WorkoutSet>) {
+        HapticManager.shared.trigger(.light)
+        withAnimation(.snappy) {
+            set.wrappedValue.weightsAndReps.removeAll { $0.id == id }
+        }
+    }
+
     private func removeLastDrop(from set: Binding<WorkoutSet>) {
         guard set.wrappedValue.weightsAndReps.count > 1 else { return }
         HapticManager.shared.trigger(.light)
@@ -343,6 +380,8 @@ struct SetRow: View {
     @Binding var set: WorkoutSet
     /// Last session's equivalent set, shown as ghost values
     var previousSet: WorkoutSet? = nil
+    /// Which line of the set this row shows: 0 is the set itself, 1+ are its drop sets
+    var index: Int = 0
     /// Suggestions are deload values: shown in teal so they're clearly not normal weights
     var isDeloadSuggestion: Bool = false
     @FocusState.Binding var focusedField: Bool
@@ -363,56 +402,54 @@ struct SetRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: SetColumns.spacing) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                ForEach(Array($set.weightsAndReps.enumerated()), id: \.element.id) { index, $weightRep in
-                    HStack(spacing: SetColumns.spacing) {
-                        if index == 0 {
-                            setNumberBadge
-                        } else {
-                            Image(systemName: "arrow.turn.down.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: SetColumns.number)
-                                .accessibilityLabel("Drop set")
-                        }
+        HStack(spacing: SetColumns.spacing) {
+            if index == 0 {
+                setNumberBadge
+            } else {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: SetColumns.number)
+                    .accessibilityLabel("Drop set")
+            }
 
-                        PillNumberField(
-                            text: Binding(
-                                get: { weightRep.weight == 0 ? "" : TempusFormat.weight(weightRep.weight) },
-                                set: { weightRep.weight = Double($0.replacingOccurrences(of: ",", with: ".")) ?? 0 }
-                            ),
-                            placeholder: weightPlaceholder(at: index),
-                            placeholderColor: previousEntry(at: index) != nil ? ghostColor : Color(uiColor: .placeholderText),
-                            keyboard: .decimalPad,
-                            width: SetColumns.weight,
-                            accessibilityLabel: index == 0 ? "Set \(set.setNumber) weight" : "Drop \(index) weight",
-                            focusedField: $focusedField
-                        )
+            if index < set.weightsAndReps.count {
+                let weightRep = $set.weightsAndReps[index]
 
-                        Text("×")
-                            .font(.subheadline)
-                            .foregroundStyle(.tertiary)
+                PillNumberField(
+                    text: Binding(
+                        get: { weightRep.wrappedValue.weight == 0 ? "" : TempusFormat.weight(weightRep.wrappedValue.weight) },
+                        set: { weightRep.wrappedValue.weight = Double($0.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+                    ),
+                    placeholder: weightPlaceholder(at: index),
+                    placeholderColor: previousEntry(at: index) != nil ? ghostColor : Color(uiColor: .placeholderText),
+                    keyboard: .decimalPad,
+                    width: SetColumns.weight,
+                    accessibilityLabel: index == 0 ? "Set \(set.setNumber) weight" : "Drop \(index) weight",
+                    focusedField: $focusedField
+                )
 
-                        PillNumberField(
-                            text: Binding(
-                                get: { weightRep.reps == 0 ? "" : "\(weightRep.reps)" },
-                                set: { weightRep.reps = Int($0) ?? 0 }
-                            ),
-                            placeholder: repsPlaceholder(at: index),
-                            placeholderColor: previousEntry(at: index) != nil ? ghostColor : Color(uiColor: .placeholderText),
-                            keyboard: .numberPad,
-                            width: SetColumns.reps,
-                            accessibilityLabel: index == 0 ? "Set \(set.setNumber) reps" : "Drop \(index) reps",
-                            focusedField: $focusedField
-                        )
-                    }
-                }
+                Text("×")
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
+
+                PillNumberField(
+                    text: Binding(
+                        get: { weightRep.wrappedValue.reps == 0 ? "" : "\(weightRep.wrappedValue.reps)" },
+                        set: { weightRep.wrappedValue.reps = Int($0) ?? 0 }
+                    ),
+                    placeholder: repsPlaceholder(at: index),
+                    placeholderColor: previousEntry(at: index) != nil ? ghostColor : Color(uiColor: .placeholderText),
+                    keyboard: .numberPad,
+                    width: SetColumns.reps,
+                    accessibilityLabel: index == 0 ? "Set \(set.setNumber) reps" : "Drop \(index) reps",
+                    focusedField: $focusedField
+                )
             }
 
             Spacer(minLength: 0)
 
-            if canFillFromPrevious {
+            if index == 0 && canFillFromPrevious {
                 fillButton
                     .transition(.scale.combined(with: .opacity))
             }

@@ -11,15 +11,20 @@ import SwiftData
 struct WorkoutsListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
-    @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
+    @Query(sort: \WorkoutRoutine.name) private var allRoutines: [WorkoutRoutine]
+    @AppStorage(RoutineArchive.key) private var archivedRoutinesRaw: String = ""
+
+    /// Archived routines can't be started
+    private var routines: [WorkoutRoutine] { RoutineArchive.active(allRoutines, raw: archivedRoutinesRaw) }
 
     @Binding var showWorkoutLoggerFromOnboarding: Bool
     @State private var showingWorkoutLogging = false
     @State private var selectedWorkout: WorkoutEntry?
-    @State private var showingRoutinePicker = false
     @State private var routineToStart: WorkoutRoutine?
     @State private var showingCalendar = false
     @State private var showingSettings = false
+    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
+    @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
     @State private var pendingStart: PendingWorkoutStart?
     @State private var saveErrorMessage: String?
     @AppStorage("userName") private var userName: String = ""
@@ -54,6 +59,17 @@ struct WorkoutsListView: View {
         workouts.filter { $0.workoutDate >= currentWeekStart && $0.workoutDate < currentWeekEnd }
     }
 
+    /// This week's deload state for the toolbar badge: active, due, or neither (badge hidden)
+    private var deloadStatus: DeloadBadge.Status? {
+        if DeloadService.isDeloadWeek(Date(), raw: deloadWeeksRaw) { return .active }
+        let firstWorkoutDate = workouts.last?.workoutDate
+        guard DeloadService.shouldSuggestDeload(raw: deloadWeeksRaw, firstWorkoutDate: firstWorkoutDate),
+              let weeks = DeloadService.weeksWithoutDeload(raw: deloadWeeksRaw, firstWorkoutDate: firstWorkoutDate) else {
+            return nil
+        }
+        return .due(weeksWithoutDeload: weeks)
+    }
+
     // Current streak (uses all workouts, not just displayed week)
     private var currentStreak: Int {
         AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
@@ -66,7 +82,18 @@ struct WorkoutsListView: View {
                     ContentUnavailableView {
                         Label("No Workouts Yet", systemImage: "figure.strengthtraining.traditional")
                     } description: {
-                        Text("Tap + to log your first workout")
+                        Text("Log your first workout to start tracking your progress")
+                    } actions: {
+                        Button {
+                            startWorkout { showingWorkoutLogging = true }
+                        } label: {
+                            Label("Start Workout", systemImage: "plus")
+                                .labelStyle(.titleAndIcon)
+                                .font(.headline)
+                                .padding(.horizontal, Spacing.sm)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
                     }
                 } else {
                     WorkoutsListContent(
@@ -110,15 +137,22 @@ struct WorkoutsListView: View {
                     }
                 }
 
-                // Status
-                ToolbarItem(placement: .topBarTrailing) {
+                // Status: deload (only when active or due) and streak
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if let deloadStatus {
+                        DeloadBadge(status: deloadStatus, weightPercent: deloadWeightPercent) { isDeload in
+                            withAnimation(.snappy) {
+                                deloadWeeksRaw = DeloadService.settingDeload(isDeload, forWeekOf: Date(), raw: deloadWeeksRaw)
+                            }
+                        }
+                    }
                     StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
                 }
 
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
 
-                // Actions
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                // Calendar (also where to log a workout for another day)
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingCalendar = true
                     } label: {
@@ -126,32 +160,6 @@ struct WorkoutsListView: View {
                             .accessibilityLabel("Workout calendar")
                     }
 
-                    Menu {
-                        Button {
-                            startWorkout { showingWorkoutLogging = true }
-                        } label: {
-                            Label("Quick Log", systemImage: "plus.circle")
-                        }
-
-                        if !routines.isEmpty {
-                            Divider()
-
-                            Menu {
-                                ForEach(routines) { routine in
-                                    Button {
-                                        startWorkout { routineToStart = routine }
-                                    } label: {
-                                        Text(routine.name)
-                                    }
-                                }
-                            } label: {
-                                Label("Start from Routine", systemImage: "arrow.triangle.2.circlepath")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .accessibilityLabel("New workout")
-                    }
                 }
             }
             .fullScreenCover(isPresented: $showingWorkoutLogging) {
@@ -201,6 +209,7 @@ struct WorkoutsListView: View {
 
     private func deleteWorkout(_ workout: WorkoutEntry) {
         HapticManager.shared.trigger(.warning)
+        let workoutID = workout.id
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
             modelContext.delete(workout)
         }
@@ -212,6 +221,7 @@ struct WorkoutsListView: View {
             saveErrorMessage = error.localizedDescription
             return
         }
+        WorkoutDurationStore.setDuration(nil, for: workoutID)
 
         WidgetRefresher.reloadAll()
     }
@@ -253,8 +263,9 @@ struct WorkoutsListContent: View {
     let onStartRoutine: (WorkoutRoutine) -> Void
 
     private let calendar = Calendar.current
+    private let activeWorkout = ActiveWorkoutStore.shared
 
-    /// Routines for the empty week: the three most recently done, oldest of those first
+    /// Routines for the start card: the three most recently done, oldest of those first
     private var routineOptions: [RoutineStartOption] {
         var lastDone: [UUID: Date] = [:]
         for workout in allWorkouts {
@@ -268,22 +279,6 @@ struct WorkoutsListContent: View {
             .sorted { ($0.lastDone ?? .distantPast) > ($1.lastDone ?? .distantPast) }
             .prefix(3)
         return recent.reversed()
-    }
-
-    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
-    @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
-
-    /// Weeks without a deload, when it's time to suggest one (current week only)
-    private var deloadSuggestionWeeks: Int? {
-        guard weekOffset == 0,
-              DeloadService.shouldSuggestDeload(raw: deloadWeeksRaw, firstWorkoutDate: allWorkouts.last?.workoutDate) else {
-            return nil
-        }
-        return DeloadService.weeksWithoutDeload(raw: deloadWeeksRaw, firstWorkoutDate: allWorkouts.last?.workoutDate)
-    }
-
-    private var isDisplayedWeekDeload: Bool {
-        DeloadService.isDeloadWeek(currentWeekStart, raw: deloadWeeksRaw)
     }
 
     // Computed week boundaries based on weekOffset
@@ -374,39 +369,6 @@ struct WorkoutsListContent: View {
 
     var body: some View {
         List {
-            // Deload prompt (stays until a deload week is started) or deload week indicator
-            if let weeks = deloadSuggestionWeeks {
-                Section {
-                    DeloadPromptRow(weeksWithoutDeload: weeks) {
-                        HapticManager.shared.trigger(.success)
-                        withAnimation(.snappy) {
-                            deloadWeeksRaw = DeloadService.settingDeload(true, forWeekOf: Date(), raw: deloadWeeksRaw)
-                        }
-                    }
-                    .tempusCard()
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                .listRowSeparator(.hidden)
-            } else if isDisplayedWeekDeload {
-                Section {
-                    Label {
-                        Text("Deload week · ~\(deloadWeightPercent)% weight, about half the sets")
-                            .font(.subheadline)
-                    } icon: {
-                        Image(systemName: "arrow.down.right.circle.fill")
-                            .foregroundStyle(.recovery)
-                            .symbolRenderingMode(.hierarchical)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Spacing.md)
-                    .background(Color.recovery.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                .listRowSeparator(.hidden)
-            }
-
             // Week header and goal hero (swipe either to change week)
             Section {
                 VStack(spacing: Spacing.sm) {
@@ -427,18 +389,6 @@ struct WorkoutsListContent: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
             .listRowSeparator(.hidden)
-
-            if workoutsThisWeek.isEmpty {
-                EmptyWeekView(
-                    isCurrentWeek: weekOffset == 0,
-                    routineOptions: weekOffset == 0 ? routineOptions : [],
-                    onStartWorkout: onStartWorkout,
-                    onStartRoutine: onStartRoutine
-                )
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                    .listRowSeparator(.hidden)
-            }
 
             // Workouts for this week
             let prWorkouts = workoutsWithPersonalRecords
@@ -461,6 +411,23 @@ struct WorkoutsListContent: View {
                         Label("Delete", systemImage: "trash")
                     }
                 }
+            }
+
+            // Start (this week) below the week's workouts, or a rest-week note for empty past weeks
+            if weekOffset == 0 || workoutsThisWeek.isEmpty {
+                WeekStartCard(
+                    isCurrentWeek: weekOffset == 0,
+                    hasWorkouts: !workoutsThisWeek.isEmpty,
+                    routineOptions: weekOffset == 0 ? routineOptions : [],
+                    menuRoutines: routines,
+                    inProgressName: activeWorkout.draft?.name,
+                    onStartWorkout: onStartWorkout,
+                    onStartRoutine: onStartRoutine,
+                    onResume: { activeWorkout.resume() }
+                )
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
@@ -563,35 +530,4 @@ struct StatBubble: View {
 #Preview {
     WorkoutsListView(showWorkoutLoggerFromOnboarding: .constant(false))
         .modelContainer(for: [Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
-}
-
-
-/// Subtle prompt shown on the Workouts tab once it's been a while since the last deload
-struct DeloadPromptRow: View {
-    let weeksWithoutDeload: Int
-    let onStartDeload: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.down.right.circle")
-                .font(.title3)
-                .foregroundStyle(.recovery)
-                .symbolRenderingMode(.hierarchical)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(weeksWithoutDeload) weeks without a deload")
-                    .font(.subheadline.weight(.semibold))
-                Text("A lighter week helps clear built-up fatigue")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 8)
-
-            Button("Deload", action: onStartDeload)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(.recovery)
-        }
-    }
 }

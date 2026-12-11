@@ -234,7 +234,7 @@ struct WeekHeroCard: View {
 
 // MARK: - Workout card
 
-/// Compact card for one workout: routine tile, name, top lifts, date and volume.
+/// Compact card for one workout: routine tile, name, exercises · sets · volume, and date.
 /// Also used by the calendar's week list.
 struct WorkoutCardView: View {
     let workout: WorkoutEntry
@@ -256,24 +256,26 @@ struct WorkoutCardView: View {
         return trimmed.isEmpty ? name : trimmed
     }
 
-    /// "Bench 75×9 · Incline Press 35×9 · +1"
-    static func topLiftSummary(_ exercises: [WorkoutExerciseData], limit: Int = 2) -> String {
-        let lifts = exercises.compactMap { exercise -> String? in
-            guard let top = exercise.allWeightReps
-                .filter({ $0.weight > 0 || $0.reps > 0 })
-                .max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) else { return nil }
-            let value = top.weight > 0 ? "\(TempusFormat.weight(top.weight))×\(top.reps)" : "\(top.reps) reps"
-            return "\(exercise.exerciseName) \(value)"
-        }
-        guard !lifts.isEmpty else { return "No sets logged" }
-        let shown = lifts.prefix(limit).joined(separator: " · ")
-        return lifts.count > limit ? "\(shown) · +\(lifts.count - limit)" : shown
+    /// "5 exercises · 15 sets · 3.5k kg": short enough to always fit on one line
+    static func breakdown(_ workout: WorkoutEntry) -> String {
+        let exercises = workout.exercisesData.count
+        let sets = workout.exercisesData.reduce(0) { $0 + $1.sets.filter(\.hasData).count }
+        var parts = ["\(exercises) exercise\(exercises == 1 ? "" : "s")"]
+        if sets > 0 { parts.append("\(sets) set\(sets == 1 ? "" : "s")") }
+        if workout.totalVolume > 0 { parts.append("\(TempusFormat.volume(workout.totalVolume)) kg") }
+        return parts.joined(separator: " · ")
     }
 
     private var dateText: String {
         if Self.calendar.isDateInToday(workout.workoutDate) { return "Today" }
         if Self.calendar.isDateInYesterday(workout.workoutDate) { return "Yesterday" }
         return Self.dayFormatter.string(from: workout.workoutDate)
+    }
+
+    /// "Fri 16 Oct · 52 min" when the workout was timed
+    private var dateLine: String {
+        guard let seconds = WorkoutDurationStore.duration(for: workout.id), seconds >= 60 else { return dateText }
+        return "\(dateText) · \(WorkoutSummaryView.durationString(seconds))"
     }
 
     var body: some View {
@@ -293,12 +295,12 @@ struct WorkoutCardView: View {
                     }
                 }
 
-                Text(Self.topLiftSummary(workout.exercisesData))
-                    .font(.subheadline)
+                Text(Self.breakdown(workout))
+                    .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
-                Text("\(dateText) · \(TempusFormat.volume(workout.totalVolume)) kg")
+                Text(dateLine)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.tertiary)
             }
@@ -352,111 +354,197 @@ struct PressableCardStyle: ButtonStyle {
     }
 }
 
-// MARK: - Empty week
+// MARK: - Start card
 
-/// A routine offered from the empty week, with when it was last done
+/// A routine offered for starting, with when it was last done
 struct RoutineStartOption: Identifiable {
     let routine: WorkoutRoutine
     let lastDone: Date?
     var id: UUID { routine.id }
 }
 
-struct EmptyWeekView: View {
+/// This week with nothing logged: one-tap starts (recent routines, or Empty Workout), or Resume.
+/// This week with workouts: a single Start Workout menu (or Resume) to keep the page clean.
+/// Past weeks with nothing logged: a rest-week message.
+struct WeekStartCard: View {
     let isCurrentWeek: Bool
-    /// Routines to start from, in display order
+    /// Workouts already logged in the displayed week
+    let hasWorkouts: Bool
+    /// Routines to start from, in display order (empty week card)
     let routineOptions: [RoutineStartOption]
+    /// Every startable routine, for the Start Workout menu once the week has workouts
+    let menuRoutines: [WorkoutRoutine]
+    /// Name of the workout in progress, if any
+    let inProgressName: String?
     let onStartWorkout: () -> Void
     let onStartRoutine: (WorkoutRoutine) -> Void
+    let onResume: () -> Void
 
-    private var showsRoutines: Bool { isCurrentWeek && !routineOptions.isEmpty }
+    private var showsRows: Bool { isCurrentWeek && (inProgressName != nil || !routineOptions.isEmpty) }
 
     var body: some View {
-        VStack(spacing: Spacing.sm) {
-            // The routines carry the card; the glyph would only push them down
-            if !showsRoutines {
-                Image(systemName: isCurrentWeek ? "figure.strengthtraining.traditional" : "moon.zzz.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(isCurrentWeek ? Color.accentColor : Color.secondary)
-                    .accessibilityHidden(true)
-            }
+        if isCurrentWeek && hasWorkouts {
+            compactStart
+        } else {
+            card
+        }
+    }
 
-            VStack(spacing: Spacing.xxs) {
-                Text(isCurrentWeek ? "No workouts yet this week" : "Rest week")
+    /// Once the week has workouts, a single button keeps the page clean:
+    /// Start Workout opens a menu (Empty Workout, then routines); Resume while one is in progress
+    @ViewBuilder
+    private var compactStart: some View {
+        if let inProgressName {
+            Button(action: onResume) {
+                Label("Resume \(inProgressName)", systemImage: "arrow.uturn.forward")
+                    .labelStyle(.titleAndIcon)
                     .font(.headline)
-
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-
-            if showsRoutines {
-                VStack(spacing: Spacing.xs) {
-                    ForEach(routineOptions) { option in
-                        Button {
-                            onStartRoutine(option.routine)
-                        } label: {
-                            RoutineStartRow(option: option)
-                        }
-                        .buttonStyle(PressableCardStyle())
-                    }
-                }
-                .padding(.top, Spacing.xxs)
-
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+        } else {
+            Menu {
                 Button(action: onStartWorkout) {
                     Label("Empty Workout", systemImage: "plus")
-                        .labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, Spacing.xs)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .padding(.top, Spacing.xxs)
-            } else if isCurrentWeek {
-                Button(action: onStartWorkout) {
-                    Label("Start Workout", systemImage: "plus")
-                        .labelStyle(.titleAndIcon)
-                        .font(.headline)
-                        .padding(.horizontal, Spacing.sm)
+
+                if !menuRoutines.isEmpty {
+                    Section("Routines") {
+                        ForEach(menuRoutines) { routine in
+                            Button {
+                                onStartRoutine(routine)
+                            } label: {
+                                Text(routine.name)
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .padding(.top, Spacing.xxs)
+            } label: {
+                Label("Start Workout", systemImage: "plus")
+                    .labelStyle(.titleAndIcon)
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: Spacing.sm) {
+            header
+
+            if isCurrentWeek {
+                if let inProgressName {
+                    Button(action: onResume) {
+                        StartRowLabel(
+                            emoji: nil,
+                            title: "Resume \(inProgressName)",
+                            subtitle: "In progress",
+                            systemImage: "arrow.uturn.forward"
+                        )
+                    }
+                    .buttonStyle(PressableCardStyle())
+                } else if !routineOptions.isEmpty {
+                    VStack(spacing: Spacing.xs) {
+                        ForEach(routineOptions) { option in
+                            Button {
+                                onStartRoutine(option.routine)
+                            } label: {
+                                StartRowLabel(
+                                    emoji: option.routine.emoji,
+                                    title: option.routine.name,
+                                    subtitle: Self.lastDoneText(option.lastDone),
+                                    systemImage: "play.fill"
+                                )
+                            }
+                            .buttonStyle(PressableCardStyle())
+                            .accessibilityLabel("Start \(option.routine.name)")
+                        }
+                    }
+
+                    Button(action: onStartWorkout) {
+                        Label("Empty Workout", systemImage: "plus")
+                            .labelStyle(.titleAndIcon)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, Spacing.xs)
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                } else {
+                    Button(action: onStartWorkout) {
+                        Label("Start Workout", systemImage: "plus")
+                            .labelStyle(.titleAndIcon)
+                            .font(.headline)
+                            .padding(.horizontal, Spacing.sm)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .padding(.top, Spacing.xxs)
+                }
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, showsRoutines ? Spacing.md : Spacing.lg)
+        .padding(.vertical, showsRows ? Spacing.md : Spacing.lg)
         .tempusCard()
+    }
+
+    @ViewBuilder
+    private var header: some View {
+        // The routines carry the card; the glyph would only push them down
+        if !showsRows {
+            Image(systemName: isCurrentWeek ? "figure.strengthtraining.traditional" : "moon.zzz.fill")
+                .font(.largeTitle)
+                .foregroundStyle(isCurrentWeek ? Color.accentColor : Color.secondary)
+                .accessibilityHidden(true)
+        }
+
+        VStack(spacing: Spacing.xxs) {
+            Text(isCurrentWeek ? "No workouts yet this week" : "Rest week")
+                .font(.headline)
+
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
     }
 
     private var subtitle: String {
         if !isCurrentWeek { return "No workouts were logged this week." }
-        return routineOptions.isEmpty ? "Start one now or from a routine with +." : "Pick up where you left off."
+        if inProgressName != nil { return "Pick up where you left off." }
+        return routineOptions.isEmpty ? "Start one now." : "Pick up where you left off."
     }
-}
 
-/// One tap starts the routine
-private struct RoutineStartRow: View {
-    let option: RoutineStartOption
-
-    private var lastDoneText: String {
-        guard let date = option.lastDone else { return "Not done yet" }
+    static func lastDoneText(_ date: Date?) -> String {
+        guard let date else { return "Not done yet" }
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return "Last done today" }
         if calendar.isDateInYesterday(date) { return "Last done yesterday" }
         return "Last done " + date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "en_GB")))
     }
+}
+
+/// Row inside the start card: icon tile, title, subtitle and a round accent action
+private struct StartRowLabel: View {
+    let emoji: String?
+    let title: String
+    let subtitle: String
+    let systemImage: String
 
     var body: some View {
         HStack(spacing: Spacing.sm) {
-            RoutineTile(emoji: option.routine.emoji, size: 40)
+            RoutineTile(emoji: emoji, size: 40)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(option.routine.name)
+                Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(lastDoneText)
+                Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -464,7 +552,7 @@ private struct RoutineStartRow: View {
 
             Spacer(minLength: 0)
 
-            Image(systemName: "play.fill")
+            Image(systemName: systemImage)
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(width: 32, height: 32)
@@ -476,7 +564,108 @@ private struct RoutineStartRow: View {
         .background(Color.insetBackground, in: RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Start \(option.routine.name)")
-        .accessibilityValue(lastDoneText)
+    }
+}
+
+// MARK: - Deload badge
+
+/// Toolbar badge beside the streak, shown while this week is a deload or one is due.
+/// Tap for what a deload means and to switch this week's deload on or off.
+struct DeloadBadge: View {
+    enum Status: Equatable {
+        case active
+        case due(weeksWithoutDeload: Int)
+    }
+
+    let status: Status
+    let weightPercent: Int
+    let onSetDeload: (Bool) -> Void
+
+    @State private var showingInfo = false
+
+    private var isActive: Bool { status == .active }
+
+    var body: some View {
+        Button {
+            HapticManager.shared.trigger(.light)
+            showingInfo = true
+        } label: {
+            Image(systemName: isActive ? "arrow.down.right.circle.fill" : "arrow.down.right.circle")
+                .foregroundStyle(.recovery)
+                .symbolEffect(.pulse, options: .repeat(.periodic(delay: 3)), isActive: !isActive)
+        }
+        .accessibilityLabel(isActive ? "Deload week" : "Deload due")
+        .popover(isPresented: $showingInfo, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    Text(title)
+                        .font(.headline)
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Toggle("Deload This Week", isOn: Binding(
+                    get: { isActive },
+                    set: { newValue in
+                        HapticManager.shared.trigger(newValue ? .success : .light)
+                        onSetDeload(newValue)
+                    }
+                ))
+                .font(.subheadline.weight(.semibold))
+                .tint(.recovery)
+            }
+            .padding()
+            .frame(width: 280)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var title: String {
+        switch status {
+        case .active: "Deload Week"
+        case .due(let weeks): "\(weeks) Weeks Without a Deload"
+        }
+    }
+
+    private var message: String {
+        switch status {
+        case .active:
+            "~\(weightPercent)% weight and about half the sets. Stop well short of failure. Suggestions in the logger are scaled down."
+        case .due:
+            "A lighter week helps clear built-up fatigue. Turn it on to scale this week's suggestions to ~\(weightPercent)% weight and about half the sets."
+        }
+    }
+}
+
+/// Logger toolbar icon during a deload week; tap for the guidance
+struct DeloadInfoButton: View {
+    let weightPercent: Int
+    @State private var showingInfo = false
+
+    var body: some View {
+        Button {
+            HapticManager.shared.trigger(.light)
+            showingInfo = true
+        } label: {
+            Image(systemName: "arrow.down.right.circle.fill")
+                .foregroundStyle(.recovery)
+        }
+        .accessibilityLabel("Deload week")
+        .accessibilityHint("Shows deload guidance")
+        .popover(isPresented: $showingInfo, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text("Deload Week")
+                    .font(.headline)
+                Text("~\(weightPercent)% weight and about half the sets. Stop well short of failure. Suggested values are already scaled down.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding()
+            .frame(width: 280)
+            .presentationCompactAdaptation(.popover)
+        }
     }
 }

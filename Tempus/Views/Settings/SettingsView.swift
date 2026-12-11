@@ -18,6 +18,7 @@ struct SettingsView: View {
     @AppStorage("userName") private var userName: String = ""
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
     @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
+    @AppStorage(RoutineArchive.key) private var archivedRoutinesRaw: String = ""
     @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = true
     @Environment(\.dismiss) private var dismiss
@@ -269,7 +270,8 @@ struct SettingsView: View {
             userName: userName,
             weeklyWorkoutGoal: weeklyWorkoutGoal,
             deloadWeeks: DeloadService.weekKeys(from: deloadWeeksRaw).sorted(),
-            deloadWeightPercent: deloadWeightPercent
+            deloadWeightPercent: deloadWeightPercent,
+            archivedRoutineIDs: RoutineArchive.ids(from: archivedRoutinesRaw).sorted()
         )
 
         let exportModel = ExportData(
@@ -284,6 +286,7 @@ struct SettingsView: View {
                     date: workout.workoutDate,
                     notes: workout.notes,
                     createdAt: workout.createdAt,
+                    durationSeconds: WorkoutDurationStore.duration(for: workout.id),
                     exercises: workout.exercisesData.map { exerciseData in
                         // Look up muscle group from Exercise database using exerciseID
                         let muscleGroup = exercises.first(where: { $0.id == exerciseData.exerciseID })?.muscleGroup
@@ -455,6 +458,9 @@ struct SettingsView: View {
 
         userName = data.userSettings.userName
         weeklyWorkoutGoal = data.userSettings.weeklyWorkoutGoal
+        if let archivedIDs = data.userSettings.archivedRoutineIDs {
+            archivedRoutinesRaw = RoutineArchive.rawValue(from: Set(archivedIDs))
+        }
         if let weeks = data.userSettings.deloadWeeks {
             deloadWeeksRaw = DeloadService.rawValue(from: Set(weeks))
         }
@@ -501,6 +507,7 @@ struct SettingsView: View {
         weeklyWorkoutGoal = 3
         hasCompletedOnboarding = false
         deloadWeeksRaw = ""
+        archivedRoutinesRaw = ""
         deloadWeightPercent = DeloadService.defaultWeightPercent
 
         // Trigger success haptic
@@ -511,7 +518,7 @@ struct SettingsView: View {
 extension SettingsView {
     /// Explains deloads and shows when the last one was
     var deloadFooter: String {
-        let explanation = "A deload week suggests ~\(deloadWeightPercent)% of your last normal weights and about half the sets, to recover from accumulated fatigue. You'll be prompted on the Workouts tab after \(DeloadService.weeksBeforeSuggestion) weeks without one."
+        let explanation = "A deload week suggests ~\(deloadWeightPercent)% of your last normal weights and about half the sets, to recover from accumulated fatigue. A deload icon appears beside the streak on the Workouts tab after \(DeloadService.weeksBeforeSuggestion) weeks without one."
         guard let last = DeloadService.lastDeloadWeek(raw: deloadWeeksRaw) else {
             return explanation + "\n\nNo deloads yet."
         }
@@ -597,6 +604,7 @@ struct ImportedData {
             let workout = WorkoutEntry(name: item.name, date: item.date, exercisesData: exercisesData, notes: item.notes)
             workout.id = try uuid(item.id, "workout '\(item.name)'")
             workout.createdAt = item.createdAt
+            WorkoutDurationStore.setDuration(item.durationSeconds, for: workout.id)
             let routineID = try item.routineID.map { try uuid($0, "workout '\(item.name)'") }
             return (workout, routineID)
         }
@@ -621,6 +629,8 @@ struct ExportUserSettings: Codable, Sendable {
     /// Week-start dates ("yyyy-MM-dd") marked as deload weeks. Optional for older exports.
     var deloadWeeks: [String]? = nil
     var deloadWeightPercent: Int? = nil
+    /// Routines hidden from the start pickers. Optional for older exports.
+    var archivedRoutineIDs: [String]? = nil
 }
 
 struct ExportMetadata: Codable, Sendable {
@@ -644,6 +654,8 @@ struct ExportWorkout: Codable, Sendable {
     let date: Date
     let notes: String?
     let createdAt: Date
+    /// Optional so older exports still import
+    var durationSeconds: Double? = nil
     let exercises: [ExportExercise]
 }
 

@@ -85,26 +85,6 @@ struct WorkoutLoggingView: View {
     var body: some View {
         NavigationStack {
             List {
-                // Deload week guidance
-                if isDeloadWeek {
-                    Section {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Deload Week")
-                                    .font(.subheadline.weight(.semibold))
-                                Text("~\(deloadWeightPercent)% weight, about half the sets. Stop well short of failure.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "arrow.down.right.circle.fill")
-                                .foregroundStyle(.recovery)
-                                .symbolRenderingMode(.hierarchical)
-                        }
-                    }
-                    .listRowBackground(Color.recovery.opacity(0.12))
-                }
-
                 // Suggestions based on recent sessions of this routine
                 if let routine = sourceRoutine, showingRoutineSuggestions,
                    !visibleAddedSuggestions.isEmpty || !skippedSuggestions.isEmpty {
@@ -176,6 +156,13 @@ struct WorkoutLoggingView: View {
                     }
                 }
 
+                // Deload guidance lives behind an icon rather than a banner
+                if isDeloadWeek {
+                    ToolbarItem(placement: .topBarLeading) {
+                        DeloadInfoButton(weightPercent: deloadWeightPercent)
+                    }
+                }
+
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingReorderSheet = true
@@ -209,17 +196,41 @@ struct WorkoutLoggingView: View {
                     }
                 }
 
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+                // Finish stays reachable while the keyboard hides the bottom bar
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Finish", action: requestSave)
+                        .fontWeight(.semibold)
+                        .buttonStyle(.glassProminent)
+                        // Prominent glass doesn't dim when disabled, so grey it out explicitly
+                        .tint(canSave ? Color.accentColor : Color(uiColor: .systemGray3))
+                        .disabled(!canSave)
+                }
             }
             .safeAreaBar(edge: .bottom) {
-                // Hidden while typing so the keyboard has room
-                if !focusedField {
+                if focusedField {
+                    // While typing, only Add Exercise stays, floating above the keyboard
+                    HStack {
+                        Spacer()
+                        Button { showingExercisePicker = true } label: {
+                            Image(systemName: "plus")
+                                .font(.title3.weight(.semibold))
+                                .frame(width: 50, height: 50)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Add exercise")
+                    }
+                    .padding(.horizontal, Spacing.md)
+                    .padding(.bottom, Spacing.xs)
+                    .transition(.opacity)
+                } else {
                     LoggingBottomBar(
                         startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
                         loggedSets: loggedSetCount,
                         exerciseCount: workoutExercises.count,
-                        canFinish: canSave,
-                        onAddExercise: { showingExercisePicker = true },
-                        onFinish: requestSave
+                        onAddExercise: { showingExercisePicker = true }
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -473,6 +484,8 @@ struct WorkoutLoggingView: View {
             exercisesData: exercisesData,
             notes: workoutNotes.isEmpty ? nil : workoutNotes
         )
+        // Only meaningful when logged live, today
+        let duration = Calendar.current.isDateInToday(workoutDate) ? Date().timeIntervalSince(startedAt) : nil
 
         modelContext.insert(workout)
 
@@ -488,6 +501,7 @@ struct WorkoutLoggingView: View {
             return
         }
 
+        WorkoutDurationStore.setDuration(duration, for: workout.id)
         ActiveWorkoutStore.shared.clear()
         HapticManager.shared.trigger(.success)
         WidgetRefresher.reloadAll()
@@ -495,7 +509,7 @@ struct WorkoutLoggingView: View {
         // Show the summary; dismissing it closes the logger
         summary = WorkoutSummary(
             name: workoutName,
-            duration: Calendar.current.isDateInToday(workoutDate) ? Date().timeIntervalSince(startedAt) : nil,
+            duration: duration,
             volume: workout.totalVolume,
             setCount: exercisesData.reduce(0) { $0 + $1.sets.filter(\.hasData).count },
             exerciseCount: exercisesData.count,

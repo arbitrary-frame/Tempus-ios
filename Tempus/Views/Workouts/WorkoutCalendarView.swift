@@ -11,7 +11,11 @@ import SwiftData
 struct WorkoutCalendarView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
-    @Query(sort: \WorkoutRoutine.name) private var routines: [WorkoutRoutine]
+    @Query(sort: \WorkoutRoutine.name) private var allRoutines: [WorkoutRoutine]
+    @AppStorage(RoutineArchive.key) private var archivedRoutinesRaw: String = ""
+
+    /// Archived routines can't be started
+    private var routines: [WorkoutRoutine] { RoutineArchive.active(allRoutines, raw: archivedRoutinesRaw) }
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
 
     @State private var selectedMonth: Date = Date()

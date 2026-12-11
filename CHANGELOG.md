@@ -4,6 +4,29 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Workouts Home, Logger & Routine Archive Feedback] - 2026-12-11
+
+**Added:**
+- **Routine Archive:** swipe a routine left → Archive. An Archived row at the top of the Routines tab (same pattern as Exercises) lists archived routines; swipe to Unarchive or delete
+  - Archived routines don't appear when starting a workout (Start Workout menu, empty-week routines, calendar); past workouts are unaffected
+  - Included in export/import and cleared on reset
+- **Workout Duration** on workout cards for workouts logged live (e.g. "Yesterday · 52 min"); included in export/import
+- **Swipe right on a set** to add a drop set; swipe a drop set left to remove just that drop
+- **Deload icon** beside the streak on the Workouts tab, shown only when a deload is due (outline) or this week is a deload (filled). Tap for an explanation and a Deload This Week switch (still also in Settings)
+
+**Changed:**
+- **Starting a workout:** the + button is gone from the Workouts toolbar
+  - An empty This Week shows your three most recently done routines (oldest first, one tap each) and Empty Workout
+  - Once the week has workouts, a single Start Workout button opens a menu: Empty Workout, then routines. It becomes Resume while a workout is in progress
+  - Workouts for another day still start from the calendar's day menu; the first-run screen has a Start Workout button
+- **Workout cards** show "3 exercises · 9 sets · 3.5k kg" on one line instead of truncated top lifts
+- **Logger:** Finish is back at the top right so it's reachable with the keyboard open; while typing, + (Add Exercise) floats above the keyboard
+- **Logger in a deload week:** the banner is replaced by a teal icon beside ⌄; tap it for the guidance
+- Deload banners and prompt removed from the Workouts list (replaced by the deload icon)
+
+**Fixed:**
+- Drop set animation: each drop set is now its own row, so adding one animates cleanly
+
 ### [Redesign Phase 4: Workouts Home] - 2026-12-07
 
 **Added:**

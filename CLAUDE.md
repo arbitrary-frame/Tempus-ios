@@ -78,11 +78,13 @@ gh pr create --title "Title" --body "Description"
 - `Tempus/Utilities/ExerciseTagConstants.swift` - Predefined exercise tags (`ExerciseTag.unilateral`)
 - `Tempus/Services/AnalyticsService.swift` - Analytics calculations (PRs, 1RM, streaks, goals) - always keyed by exercise **ID**, never name
 - `Tempus/Services/WorkoutSuggestionService.swift` - History-based suggestions: insert position, routine suggestions/skipped exercises, picker ordering. Only exercises with logged weight/reps count as "done"; thresholds are constants at the top
+- `Tempus/Services/WorkoutDurationStore.swift` - How long each live-logged workout took, keyed by workout ID in UserDefaults (no schema change); shown on workout cards and included in export/import
+- `Tempus/Services/RoutineArchive.swift` - Archived routine IDs in UserDefaults (`@AppStorage(RoutineArchive.key)`). Archived routines are hidden from the Routines list and every start picker (use `RoutineArchive.active(...)`), restorable from `ArchivedRoutinesView`
 - `Tempus/Services/DeloadService.swift` - Deload weeks (stored as week-start dates in UserDefaults, no schema change), 6-week prompt rule, deload weight/set maths. Suggestions always use the last **non-deload** session
 
 ### Core Views
-- `Tempus/Views/Workouts/WorkoutsListView.swift` - Workouts home: swipeable weeks, goal hero card, workout cards with zoom transition into `WorkoutEditView` (components in `WorkoutsHomeComponents.swift`; `WorkoutCardView` is shared with the calendar)
-- `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout logger (cards from `ExerciseCardSection.swift`, floating `LoggingBottomBar` with Finish → `WorkoutSummaryView`). `WorkoutEditView` shares the cards
+- `Tempus/Views/Workouts/WorkoutsListView.swift` - Workouts home: swipeable weeks, goal hero card, workout cards with zoom transition into `WorkoutEditView`, and a start control on This Week: empty week shows a card with recent routines + Empty Workout; otherwise a single Start Workout menu (Empty Workout, then routines), or Resume. No + button: back-dated workouts start from the calendar (components in `WorkoutsHomeComponents.swift`; `WorkoutCardView` is shared with the calendar)
+- `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout logger (cards from `ExerciseCardSection.swift`; Finish top right → `WorkoutSummaryView`; floating `LoggingBottomBar` with timer and Add Exercise). `WorkoutEditView` shares the cards
 - `Tempus/Views/Exercises/ExercisesListView.swift` - Exercise library
 - `Tempus/Views/Analytics/AnalyticsView.swift` - Progress tab (analytics dashboard)
 - `Tempus/Views/Settings/SettingsView.swift` - App settings (sheet from the gear on the Workouts tab)
@@ -330,6 +332,7 @@ UserDefaults.shared.weeklyWorkoutGoal
 5. **Exercise deletion** - Exercises used in workouts are archived (not deleted)
 6. **Unilateral weight doubling** - Apply 2x multiplier for volume calculations
 7. **UK date format** - Always use `Locale(identifier: "en_GB")` for dates
+8. **Don't change SwiftData models casually** - There is no `VersionedSchema`/migration plan, and the widget extension opens the same store. Adding a property let the widget migrate the store with its own model hashes and the app then couldn't open it ("Unable to Open Your Data"). Store extra per-workout data in UserDefaults keyed by ID (see `DeloadService`, `WorkoutDurationStore`) unless a proper migration plan is added first
 
 ---
 
