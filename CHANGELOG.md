@@ -4,6 +4,24 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 6: Library Tab & Save as Routine] - 2026-12-11
+
+**Added:**
+- **Library tab:** Routines and Exercises now share one tab, with a Routines / Exercises toggle at the top (search, swipe actions and archives unchanged)
+- **Workout ⋯ menu** beside Reorder:
+  - **Save as Routine…** turns the current workout into a new routine (name prefilled, exercises in order)
+  - **Update "Routine"** appears when a routine workout's exercises or order differ, and makes the routine match
+  - **Discard Workout**
+- **Exercise picker** shows each lift's last top set (e.g. "110kg × 9")
+
+**Changed:**
+- Tabs are now Workouts · Progress · Library
+- Settings rows have Settings-app style icons; the deload switch uses the system colour
+
+**Removed:**
+- The "Update routine?" prompt after Finish
+- The standalone Discard button in the workout toolbar (now in the ⋯ menu)
+
 ### [Redesign Phase 5: Progress] - 2026-12-11
 
 **Added:**

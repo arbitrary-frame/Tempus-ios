@@ -31,7 +31,7 @@ struct WorkoutLoggingView: View {
     @State private var skippedSuggestions: [RoutineSuggestion] = []
     @State private var showingRoutineSuggestions = true
     /// Set when saving a routine workout that differs from its routine
-    @State private var pendingRoutineChanges: RoutineChanges?
+    @State private var showingSaveAsRoutine = false
     @FocusState private var focusedField: Bool
     /// When logging began, for the elapsed time (kept across drafts)
     @State private var startedAt: Date
@@ -163,7 +163,7 @@ struct WorkoutLoggingView: View {
                     }
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         showingReorderSheet = true
                     } label: {
@@ -171,28 +171,38 @@ struct WorkoutLoggingView: View {
                             .accessibilityLabel("Reorder exercises")
                     }
                     .disabled(workoutExercises.count < 2)
-                }
 
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    // Rare actions: routines and discarding
+                    Menu {
+                        Button {
+                            showingSaveAsRoutine = true
+                        } label: {
+                            Label("Save as Routine…", systemImage: "plus.square.on.square")
+                        }
+                        .disabled(workoutExercises.isEmpty)
 
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .destructive) {
-                        if hasUnsavedChanges {
-                            showingDiscardConfirmation = true
-                        } else {
-                            discardAndDismiss()
+                        if let routine = sourceRoutine, differsFromRoutine {
+                            Button {
+                                updateSourceRoutine()
+                            } label: {
+                                Label("Update \(routine.name)", systemImage: "arrow.triangle.2.circlepath")
+                            }
+                        }
+
+                        Divider()
+
+                        Button(role: .destructive) {
+                            if hasUnsavedChanges {
+                                showingDiscardConfirmation = true
+                            } else {
+                                discardAndDismiss()
+                            }
+                        } label: {
+                            Label("Discard Workout", systemImage: "trash")
                         }
                     } label: {
-                        Image(systemName: "trash")
-                            .accessibilityLabel("Discard workout")
-                    }
-                    .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
-                        Button("Discard Workout", role: .destructive) {
-                            discardAndDismiss()
-                        }
-                        Button("Keep Logging", role: .cancel) {}
-                    } message: {
-                        Text("The sets you've entered will be lost.")
+                        Image(systemName: "ellipsis")
+                            .accessibilityLabel("More")
                     }
                 }
 
@@ -236,23 +246,16 @@ struct WorkoutLoggingView: View {
                 }
             }
             .animation(.snappy, value: focusedField)
-            .alert(
-                "Update \(sourceRoutine?.name ?? "Routine")?",
-                isPresented: Binding(
-                    get: { pendingRoutineChanges != nil },
-                    set: { if !$0 { pendingRoutineChanges = nil } }
-                ),
-                presenting: pendingRoutineChanges
-            ) { changes in
-                Button("Update Routine") {
-                    saveWorkout(updatingRoutineWith: changes)
+            .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
+                Button("Discard Workout", role: .destructive) {
+                    discardAndDismiss()
                 }
-                Button("Save Workout Only") {
-                    saveWorkout()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { changes in
-                Text("This workout differs from the routine:\n\n\(changes.summary)\n\nUpdate the routine to match what you did?")
+                Button("Keep Logging", role: .cancel) {}
+            } message: {
+                Text("The sets you've entered will be lost.")
+            }
+            .sheet(isPresented: $showingSaveAsRoutine) {
+                SaveWorkoutAsTemplateView(workoutExercises: workoutExercises, defaultName: workoutName)
             }
             .fullScreenCover(item: $summary, onDismiss: { dismiss() }) { summary in
                 WorkoutSummaryView(summary: summary)
@@ -452,22 +455,37 @@ struct WorkoutLoggingView: View {
         workoutExercises.removeAll { $0.id == exercise.id }
     }
 
-    /// For routine workouts that differ from the routine, ask whether to update it first
+    /// Finish never prompts about the routine; it can be updated from the ⋯ menu
     private func requestSave() {
-        if let routine = sourceRoutine,
-           let changes = WorkoutSuggestionService.routineChanges(for: routine, entries: workoutExercises) {
-            pendingRoutineChanges = changes
-        } else {
-            saveWorkout()
-        }
+        saveWorkout()
     }
 
-    /// Saves the workout, optionally updating the routine to the logged exercises in one save
-    private func saveWorkout(updatingRoutineWith changes: RoutineChanges? = nil) {
-        if let changes, let routine = sourceRoutine {
-            let library = Dictionary(allExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            routine.setExercises(changes.loggedOrder.compactMap { library[$0] })
+    /// The workout's exercises in order (each once), whether or not sets are logged yet
+    private var workoutExerciseIDs: [UUID] {
+        var seen = Set<UUID>()
+        return workoutExercises.map(\.exerciseID).filter { seen.insert($0).inserted }
+    }
+
+    /// The workout came from a routine and its exercises or order now differ from it
+    private var differsFromRoutine: Bool {
+        guard let routine = sourceRoutine else { return false }
+        return routine.orderedExerciseIDs != workoutExerciseIDs
+    }
+
+    /// Makes the routine match this workout's exercises and order
+    private func updateSourceRoutine() {
+        guard let routine = sourceRoutine else { return }
+        let library = Dictionary(allExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        routine.setExercises(workoutExerciseIDs.compactMap { library[$0] })
+        if let error = modelContext.saveOrRollback() {
+            saveErrorMessage = error
+            HapticManager.shared.trigger(.error)
+            return
         }
+        HapticManager.shared.trigger(.success)
+    }
+
+    private func saveWorkout() {
 
         let exercisesData = workoutExercises.map { $0.toData() }
         let previousWorkouts = (try? modelContext.fetch(FetchDescriptor<WorkoutEntry>())) ?? []
@@ -611,6 +629,8 @@ struct ExercisePickerView: View {
     @State private var insertionAnchor: Int?
     /// Entries added while the picker has been open, in the order they were picked
     @State private var addedEntryIDs: [UUID] = []
+    /// Last session's top set per exercise ("75kg × 9"), worked out once on open
+    @State private var lastTopSets: [UUID: String] = [:]
 
     var filteredExercises: [Exercise] {
         let available = allExercises.filter { !$0.isArchived }
@@ -703,9 +723,15 @@ struct ExercisePickerView: View {
                 addExercise(exercise)
             }
         } label: {
-            HStack {
+            HStack(spacing: Spacing.xs) {
                 Text(exercise.name)
-                Spacer()
+                    .lineLimit(1)
+                Spacer(minLength: Spacing.xs)
+                if let last = lastTopSets[exercise.id] {
+                    Text(last)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
                 if isSelected(exercise) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.accent)
@@ -731,6 +757,17 @@ struct ExercisePickerView: View {
             exercises: allExercises,
             workouts: workouts
         )
+
+        // Newest workout first, so the first top set seen per exercise is the latest
+        var tops: [UUID: String] = [:]
+        for workout in workouts.sorted(by: { $0.workoutDate > $1.workoutDate }) {
+            for data in workout.exercisesData where tops[data.exerciseID] == nil {
+                let logged = data.allWeightReps.filter { $0.weight > 0 || $0.reps > 0 }
+                guard let top = logged.max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) else { continue }
+                tops[data.exerciseID] = top.weight > 0 ? "\(TempusFormat.weight(top.weight))kg × \(top.reps)" : "\(top.reps) reps"
+            }
+        }
+        lastTopSets = tops
     }
 
     private func isSelected(_ exercise: Exercise) -> Bool {

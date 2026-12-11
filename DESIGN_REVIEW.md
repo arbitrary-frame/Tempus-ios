@@ -264,10 +264,10 @@ The Routines and Exercises tabs are rarely opened: routines are started from the
 - **Schema changes need a migration plan first** (see CLAUDE.md, Known Gotchas #8). Routine symbols would need a stored field, so they wait for that, or stay emoji.
 
 ### Phase 6: Navigation & routines (`feature/library-and-routines`)
-- [ ] 3 tabs with Library (Routines / Exercises toggle).
-- [ ] Logger ⋯ menu: Save as Routine… and Update "Routine"; remove the routine-changed alert.
-- [ ] Dense rows in the logger's exercise picker (muted tag text, last lift on the trailing edge).
-- [ ] Settings rows with icons on tinted rounded squares, and system tint on toggles.
+- [x] 3 tabs with Library (Routines / Exercises toggle in the nav bar).
+- [x] Logger ⋯ menu: Save as Routine… and Update "Routine" (shown when the workout's exercises differ); Discard moved into the menu; routine-changed alert removed.
+- [x] Exercise picker shows each lift's last top set on the trailing edge.
+- [x] Settings rows with icons on tinted rounded squares, and system tint on toggles.
 - [ ] (Deferred) Routine symbols instead of emoji: needs a SwiftData migration plan.
 
 ### Phase 7: Motion & delight (`feature/motion-pass`)

@@ -87,7 +87,8 @@ struct ExercisesListView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        // Shown inside LibraryView's NavigationStack
+        Group {
             Group {
                 if filteredExercises.isEmpty {
                     VStack(spacing: 0) {
@@ -215,7 +216,6 @@ struct ExercisesListView: View {
                     .listStyle(.insetGrouped)
                 }
             }
-            .navigationTitle("Exercises")
             .saveErrorAlert(message: $saveErrorMessage)
             .searchable(text: $searchText, prompt: "Search exercises")
             .toolbar {
