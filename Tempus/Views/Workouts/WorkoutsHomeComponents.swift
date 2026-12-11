@@ -6,6 +6,7 @@
 //  workout cards and the empty-week state.
 //
 
+import SwiftData
 import SwiftUI
 
 // MARK: - Week header
@@ -112,7 +113,6 @@ struct WeekHeroCard: View {
     let exerciseCount: Int
 
     @State private var animatedProgress: Double = 0
-    @State private var hasCelebrated = false
     /// Bumped when the goal is reached; drives the ring's keyframe pop and the ✓ bounce
     @State private var celebrationCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -150,16 +150,16 @@ struct WeekHeroCard: View {
         .animation(reduceMotion ? nil : .snappy, value: exerciseCount)
         .onAppear {
             withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.8, dampingFraction: 0.8)) { animatedProgress = progress }
-            hasCelebrated = goalMet
         }
         .onChange(of: progress) { _, newValue in
             withAnimation(fillAnimation) { animatedProgress = newValue }
-            if goalMet && !hasCelebrated {
-                hasCelebrated = true
-                celebrate()
-            } else if !goalMet {
-                hasCelebrated = false
-            }
+        }
+        // The goal is usually reached behind the logger and its summary, so the pop waits
+        // until the card is visible again
+        .onChange(of: ActiveWorkoutStore.shared.celebrateGoalOnReturn) { _, shouldCelebrate in
+            guard shouldCelebrate else { return }
+            ActiveWorkoutStore.shared.celebrateGoalOnReturn = false
+            if goalMet { celebrate() }
         }
     }
 
@@ -200,11 +200,14 @@ struct WeekHeroCard: View {
                 .shadow(color: Color.positive.opacity(frame.glow), radius: 14)
         } keyframes: { _ in
             KeyframeTrack(\.scale) {
+                // Hold briefly while the logger finishes sliding away
+                LinearKeyframe(1, duration: 0.45)
                 SpringKeyframe(1.1, duration: 0.22, spring: .snappy)
                 SpringKeyframe(0.97, duration: 0.18)
                 SpringKeyframe(1, duration: 0.35, spring: .bouncy)
             }
             KeyframeTrack(\.glow) {
+                LinearKeyframe(0, duration: 0.45)
                 LinearKeyframe(0.7, duration: 0.2)
                 LinearKeyframe(0, duration: 0.7)
             }
@@ -243,8 +246,7 @@ struct WeekHeroCard: View {
     }
 
     private func celebrate() {
-        HapticManager.shared.trigger(.success)
-        // With Reduce Motion the haptic and the green ring are the celebration
+        // The summary already gave the success haptic; this is the visual payoff
         guard !reduceMotion else { return }
         celebrationCount += 1
     }
@@ -304,6 +306,16 @@ struct WorkoutCardView: View {
     }
 
     var body: some View {
+        // A swipe-deleted workout is still drawn for a frame while its row animates out;
+        // reading a deleted model's properties traps, so draw nothing
+        if workout.isDeleted || workout.modelContext == nil {
+            Color.clear.frame(height: 0)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         HStack(spacing: Spacing.sm) {
             tile
 

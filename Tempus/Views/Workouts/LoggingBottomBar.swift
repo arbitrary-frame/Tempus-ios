@@ -103,6 +103,14 @@ struct WorkoutSummary: Identifiable {
     let setCount: Int
     let exerciseCount: Int
     let personalRecords: [NewPersonalRecord]
+    /// Set when this workout completed this week's goal
+    var goalMet: GoalMet? = nil
+
+    struct GoalMet {
+        let workouts: Int
+        let goal: Int
+        let streak: Int
+    }
 }
 
 /// Shown after saving a workout. Done closes it and the logger behind it.
@@ -140,6 +148,10 @@ struct WorkoutSummaryView: View {
                     statTile(value: "\(TempusFormat.volume(summary.volume)) kg", label: "Volume", icon: "scalemass.fill")
                     statTile(value: "\(summary.setCount)", label: summary.setCount == 1 ? "Set" : "Sets", icon: "square.stack.3d.up.fill")
                     statTile(value: "\(summary.exerciseCount)", label: summary.exerciseCount == 1 ? "Exercise" : "Exercises", icon: "list.bullet.clipboard.fill")
+                }
+
+                if let goalMet = summary.goalMet {
+                    goalMetCard(goalMet)
                 }
 
                 if hasRecords {
@@ -184,6 +196,32 @@ struct WorkoutSummaryView: View {
             .padding(.bottom, Spacing.xs)
         }
         .onAppear { appeared = true }
+    }
+
+    /// This workout hit the weekly goal: the moment to celebrate, since the home screen is hidden
+    private func goalMetCard(_ goalMet: WorkoutSummary.GoalMet) -> some View {
+        HStack(spacing: Spacing.sm) {
+            Image(systemName: "flame.fill")
+                .font(.largeTitle)
+                .symbolRenderingMode(.multicolor)
+                .foregroundStyle(.orange)
+                .symbolEffect(.bounce, value: appeared)
+                .symbolEffect(.breathe, options: .repeat(.continuous))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Weekly Goal Met")
+                    .font(.headline)
+                Text("\(goalMet.workouts) of \(goalMet.goal) workouts\(goalMet.streak > 1 ? " · \(goalMet.streak)-week streak" : "")")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tempusCard()
+        .accessibilityElement(children: .combine)
     }
 
     private func statTile(value: String, label: String, icon: String) -> some View {

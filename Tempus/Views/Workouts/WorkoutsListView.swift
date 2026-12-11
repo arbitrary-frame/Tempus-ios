@@ -64,6 +64,13 @@ struct WorkoutsListView: View {
         Calendar.current.date(byAdding: .day, value: 7, to: currentWeekStart)!
     }
 
+    /// The calendar week we're in (not the one on screen) has reached the goal
+    private var goalMetThisWeek: Bool {
+        let thisWeek = Calendar.current.startOfWeek(for: Date())
+        let count = workouts.filter { Calendar.current.startOfWeek(for: $0.workoutDate) == thisWeek }.count
+        return weeklyWorkoutGoal > 0 && count >= weeklyWorkoutGoal
+    }
+
     // Filtered workouts for displayed week
     private var workoutsThisWeek: [WorkoutEntry] {
         workouts.filter { $0.workoutDate >= currentWeekStart && $0.workoutDate < currentWeekEnd }
@@ -153,7 +160,7 @@ struct WorkoutsListView: View {
                             }
                         }
                     }
-                    StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
+                    StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal, goalMetThisWeek: goalMetThisWeek)
                 }
 
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
