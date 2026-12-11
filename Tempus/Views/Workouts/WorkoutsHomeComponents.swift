@@ -363,14 +363,17 @@ struct RoutineStartOption: Identifiable {
     var id: UUID { routine.id }
 }
 
-/// This week: one-tap starts (recent routines, or Empty Workout), or Resume while a workout
-/// is in progress. Past weeks with nothing logged show a rest-week message instead.
+/// This week with nothing logged: one-tap starts (recent routines, or Empty Workout), or Resume.
+/// This week with workouts: a single Start Workout menu (or Resume) to keep the page clean.
+/// Past weeks with nothing logged: a rest-week message.
 struct WeekStartCard: View {
     let isCurrentWeek: Bool
     /// Workouts already logged in the displayed week
     let hasWorkouts: Bool
-    /// Routines to start from, in display order
+    /// Routines to start from, in display order (empty week card)
     let routineOptions: [RoutineStartOption]
+    /// Every startable routine, for the Start Workout menu once the week has workouts
+    let menuRoutines: [WorkoutRoutine]
     /// Name of the workout in progress, if any
     let inProgressName: String?
     let onStartWorkout: () -> Void
@@ -380,6 +383,57 @@ struct WeekStartCard: View {
     private var showsRows: Bool { isCurrentWeek && (inProgressName != nil || !routineOptions.isEmpty) }
 
     var body: some View {
+        if isCurrentWeek && hasWorkouts {
+            compactStart
+        } else {
+            card
+        }
+    }
+
+    /// Once the week has workouts, a single button keeps the page clean:
+    /// Start Workout opens a menu (Empty Workout, then routines); Resume while one is in progress
+    @ViewBuilder
+    private var compactStart: some View {
+        if let inProgressName {
+            Button(action: onResume) {
+                Label("Resume \(inProgressName)", systemImage: "arrow.uturn.forward")
+                    .labelStyle(.titleAndIcon)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+        } else {
+            Menu {
+                Button(action: onStartWorkout) {
+                    Label("Empty Workout", systemImage: "plus")
+                }
+
+                if !menuRoutines.isEmpty {
+                    Section("Routines") {
+                        ForEach(menuRoutines) { routine in
+                            Button {
+                                onStartRoutine(routine)
+                            } label: {
+                                Text(routine.name)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label("Start Workout", systemImage: "plus")
+                    .labelStyle(.titleAndIcon)
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+        }
+    }
+
+    private var card: some View {
         VStack(spacing: Spacing.sm) {
             header
 
@@ -440,29 +494,22 @@ struct WeekStartCard: View {
 
     @ViewBuilder
     private var header: some View {
-        if hasWorkouts {
-            // Below this week's workouts: a quiet heading is enough
-            Text(inProgressName == nil ? "Start a Workout" : "Workout in Progress")
+        // The routines carry the card; the glyph would only push them down
+        if !showsRows {
+            Image(systemName: isCurrentWeek ? "figure.strengthtraining.traditional" : "moon.zzz.fill")
+                .font(.largeTitle)
+                .foregroundStyle(isCurrentWeek ? Color.accentColor : Color.secondary)
+                .accessibilityHidden(true)
+        }
+
+        VStack(spacing: Spacing.xxs) {
+            Text(isCurrentWeek ? "No workouts yet this week" : "Rest week")
                 .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            // The routines carry the card; the glyph would only push them down
-            if !showsRows {
-                Image(systemName: isCurrentWeek ? "figure.strengthtraining.traditional" : "moon.zzz.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(isCurrentWeek ? Color.accentColor : Color.secondary)
-                    .accessibilityHidden(true)
-            }
 
-            VStack(spacing: Spacing.xxs) {
-                Text(isCurrentWeek ? "No workouts yet this week" : "Rest week")
-                    .font(.headline)
-
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
     }
 

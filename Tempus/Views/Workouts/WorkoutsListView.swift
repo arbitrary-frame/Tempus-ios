@@ -419,6 +419,7 @@ struct WorkoutsListContent: View {
                     isCurrentWeek: weekOffset == 0,
                     hasWorkouts: !workoutsThisWeek.isEmpty,
                     routineOptions: weekOffset == 0 ? routineOptions : [],
+                    menuRoutines: routines,
                     inProgressName: activeWorkout.draft?.name,
                     onStartWorkout: onStartWorkout,
                     onStartRoutine: onStartRoutine,
