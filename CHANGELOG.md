@@ -4,6 +4,22 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 5: Progress] - 2026-12-11
+
+**Added:**
+- **Summary tiles:** current streak, weeks the goal was met, volume this month and PRs this month (PRs that beat an earlier best)
+- **Lifts:** searchable list of every exercise you've logged, most recent first, with its last top set and session count; tap for that lift's history and progress
+- **Deload weeks on charts:** a faint teal band behind each deload week (with a legend), "Deload" in the drag readout, and deload weeks left out of the volume average
+
+**Changed:**
+- **Workouts per Week** is now a bar chart (green when the goal is met) with a dashed goal line and an "Avg · Best · Goal met" summary
+- **Weekly Volume** is a smooth line with a soft fill and an "Avg · Best" summary
+- Both charts show every week since your first workout, scroll sideways past 12 weeks, and show a readout when you drag across them
+- **Personal Records:** trophy symbol instead of the 🏆 emoji (also in the PR list); tap a PR to open that exercise's history
+
+**Removed:**
+- The old time-range pickers and line charts on the Progress tab
+
 ### [Workouts Home, Logger & Routine Archive Feedback] - 2026-12-11
 
 **Added:**
