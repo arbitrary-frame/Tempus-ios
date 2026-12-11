@@ -638,3 +638,34 @@ struct DeloadBadge: View {
         }
     }
 }
+
+/// Logger toolbar icon during a deload week; tap for the guidance
+struct DeloadInfoButton: View {
+    let weightPercent: Int
+    @State private var showingInfo = false
+
+    var body: some View {
+        Button {
+            HapticManager.shared.trigger(.light)
+            showingInfo = true
+        } label: {
+            Image(systemName: "arrow.down.right.circle.fill")
+                .foregroundStyle(.recovery)
+        }
+        .accessibilityLabel("Deload week")
+        .accessibilityHint("Shows deload guidance")
+        .popover(isPresented: $showingInfo, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text("Deload Week")
+                    .font(.headline)
+                Text("~\(weightPercent)% weight and about half the sets. Stop well short of failure. Suggested values are already scaled down.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding()
+            .frame(width: 280)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}

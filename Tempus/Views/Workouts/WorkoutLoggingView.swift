@@ -85,26 +85,6 @@ struct WorkoutLoggingView: View {
     var body: some View {
         NavigationStack {
             List {
-                // Deload week guidance
-                if isDeloadWeek {
-                    Section {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Deload Week")
-                                    .font(.subheadline.weight(.semibold))
-                                Text("~\(deloadWeightPercent)% weight, about half the sets. Stop well short of failure.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "arrow.down.right.circle.fill")
-                                .foregroundStyle(.recovery)
-                                .symbolRenderingMode(.hierarchical)
-                        }
-                    }
-                    .listRowBackground(Color.recovery.opacity(0.12))
-                }
-
                 // Suggestions based on recent sessions of this routine
                 if let routine = sourceRoutine, showingRoutineSuggestions,
                    !visibleAddedSuggestions.isEmpty || !skippedSuggestions.isEmpty {
@@ -173,6 +153,13 @@ struct WorkoutLoggingView: View {
                     Button(action: minimise) {
                         Image(systemName: "chevron.down")
                             .accessibilityLabel("Minimise workout")
+                    }
+                }
+
+                // Deload guidance lives behind an icon rather than a banner
+                if isDeloadWeek {
+                    ToolbarItem(placement: .topBarLeading) {
+                        DeloadInfoButton(weightPercent: deloadWeightPercent)
                     }
                 }
 
