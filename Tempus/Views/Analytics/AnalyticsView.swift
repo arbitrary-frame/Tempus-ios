@@ -9,12 +9,27 @@ import SwiftUI
 import SwiftData
 
 struct AnalyticsView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var workouts: [WorkoutEntry]
-    @Query private var exercises: [Exercise]
+    @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
+    @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
+    @State private var searchText = ""
+    @State private var selectedLift: Exercise?
+    @Namespace private var liftTransition
 
+    private var weeks: [WeekPoint] { ProgressData.weeks(from: workouts) }
 
+    private var lifts: [LiftSummary] { LiftSummary.all(workouts: workouts, exercises: exercises) }
+
+    private var filteredLifts: [LiftSummary] {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return lifts }
+        return lifts.filter {
+            $0.exercise.name.localizedCaseInsensitiveContains(query)
+                || $0.exercise.muscleGroup.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -27,26 +42,84 @@ struct AnalyticsView: View {
                     }
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 16) {
-                            // Personal Records Card
-                            PersonalRecordsCard(workouts: workouts, exercises: exercises)
-                                .padding(.horizontal)
+                        LazyVStack(spacing: Spacing.md) {
+                            if !isSearching {
+                                ProgressSummaryGrid(
+                                    streak: AnalyticsService.currentStreak(workouts: workouts, weeklyGoal: weeklyWorkoutGoal),
+                                    goalsMet: AnalyticsService.totalGoalsMet(workouts: workouts, weeklyGoal: weeklyWorkoutGoal),
+                                    monthVolume: ProgressData.volumeThisMonth(workouts: workouts),
+                                    monthPRs: ProgressData.personalRecordsThisMonth(workouts: workouts)
+                                )
 
-                            // Weekly Consistency Graph
-                            ConsistencyGraphCard(workouts: workouts, weeklyGoal: weeklyWorkoutGoal)
-                                .padding(.horizontal)
+                                WeeklyWorkoutsChartCard(weeks: weeks, weeklyGoal: weeklyWorkoutGoal)
 
-                            // Volume Progression Graph
-                            VolumeProgressionCard(workouts: workouts)
-                                .padding(.horizontal)
+                                WeeklyVolumeChartCard(weeks: weeks)
+
+                                PersonalRecordsCard(
+                                    workouts: workouts,
+                                    exercises: exercises,
+                                    onSelect: { group in
+                                        selectedLift = exercises.first { $0.id == group.exerciseID }
+                                    },
+                                    transition: liftTransition
+                                )
+                            }
+
+                            liftsCard
                         }
-                        .padding(.top)
+                        .padding(.horizontal, Spacing.md)
+                        .padding(.vertical, Spacing.sm)
                     }
                     .background(Color.appBackground)
+                    .searchable(text: $searchText, prompt: "Search lifts")
                 }
             }
             .navigationTitle("Progress")
+            .sheet(item: $selectedLift) { exercise in
+                ExerciseHistoryView(exercise: exercise)
+                    .navigationTransition(.zoom(sourceID: exercise.id, in: liftTransition))
+            }
         }
+    }
+
+    /// Every lift you've logged; tap for its volume and progress
+    private var liftsCard: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Lifts")
+                    .font(.headline)
+                Spacer()
+                Text("\(filteredLifts.count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            if filteredLifts.isEmpty {
+                Text(isSearching ? "No lifts match “\(searchText)”" : "Lifts appear here once you log sets")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, Spacing.xs)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(filteredLifts.enumerated()), id: \.element.id) { index, lift in
+                        Button {
+                            HapticManager.shared.trigger(.light)
+                            selectedLift = lift.exercise
+                        } label: {
+                            LiftRow(lift: lift)
+                        }
+                        .buttonStyle(.plain)
+                        .matchedTransitionSource(id: lift.exercise.id, in: liftTransition)
+
+                        if index < filteredLifts.count - 1 {
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tempusCard()
     }
 }
 

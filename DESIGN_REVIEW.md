@@ -251,15 +251,24 @@ Builds on `ActiveWorkoutStore` from Phase 3.
 - [x] Zoom transition from card to workout (`matchedTransitionSource` + `.navigationTransition(.zoom)`).
 
 ### Phase 5: Progress (`feature/progress-redesign`)
-- [ ] Hero metrics row: streak, goals met, volume, PRs this month.
-- [ ] Workouts per week as bars with a goal `RuleMark`. Volume with scrollable axes and a selection readout.
-- [ ] PR list without emoji, with drill-down into exercise history via a zoom transition.
+- [x] Summary tiles: current streak, weeks the goal was met, volume this month, PRs this month.
+- [x] Workouts per week as bars (green when the goal is met) with a dashed goal `RuleMark`. Weekly volume as a monotone line. Both scroll sideways past 12 weeks, show "Avg · Best" summaries and a drag-to-select readout.
+- [x] PR card uses an SF Symbol instead of 🏆; each PR opens that exercise's history with a zoom transition.
+- [x] Searchable **Lifts** list (every logged exercise, most recent first, with its last top set) opening `ExerciseHistoryView`. This is what the Exercises tab was used for (revised plan, 2026-12-07).
 
-### Phase 6: Routines, Exercises, Settings (`feature/library-polish`)
-- [ ] Add `symbolName` to `WorkoutRoutine`, build a symbol picker that replaces `EmojiIconPicker`, map existing emoji to symbols, and update import/export, presets and the widget.
-- [ ] Routine cards: tinted symbol tile, last-done date, ▶︎ Start button.
-- [ ] Dense exercise rows with muted tag text and the last lift on the trailing edge.
+### Revised plan (2026-12-07, from how the app is actually used)
+The Routines and Exercises tabs are rarely opened: routines are started from the Workouts tab, and exercises are opened only to see a lift's progress (now in Progress → Lifts). Decisions:
+- **3 tabs:** Workouts · Progress · Library (Routines and Exercises behind a toggle). Supersedes the 4-tab decision.
+- **Save routines from a workout:** logger ⋯ menu with Save as Routine… and Update "Routine"; remove the post-Finish "routine changed" alert.
+- **Already shipped in #82:** routine archive, Start Workout menu instead of the + button.
+- **Schema changes need a migration plan first** (see CLAUDE.md, Known Gotchas #8). Routine symbols would need a stored field, so they wait for that, or stay emoji.
+
+### Phase 6: Navigation & routines (`feature/library-and-routines`)
+- [ ] 3 tabs with Library (Routines / Exercises toggle).
+- [ ] Logger ⋯ menu: Save as Routine… and Update "Routine"; remove the routine-changed alert.
+- [ ] Dense rows in the logger's exercise picker (muted tag text, last lift on the trailing edge).
 - [ ] Settings rows with icons on tinted rounded squares, and system tint on toggles.
+- [ ] (Deferred) Routine symbols instead of emoji: needs a SwiftData migration plan.
 
 ### Phase 7: Motion & delight (`feature/motion-pass`)
 - [ ] Goal-reached `keyframeAnimator` ring close and flame `symbolEffect`, replacing the particle and `asyncAfter` code.

@@ -230,10 +230,12 @@ struct PRTimelineRow: View {
             // PR badge
             ZStack {
                 Circle()
-                    .fill(Color.positive.opacity(0.2))
+                    .fill(Color.accentColor.opacity(0.15))
                     .frame(width: 40, height: 40)
-                Text("🏆")
-                    .font(.title3)
+                Image(systemName: "trophy.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
             }
 
             VStack(alignment: .leading, spacing: 4) {
