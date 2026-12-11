@@ -28,6 +28,10 @@ final class ActiveWorkoutStore {
     /// A logger is on screen (set by the logger itself), so there's nothing to resume into
     var isLoggerOpen = false
 
+    /// Set when a finished workout completed this week's goal; the Workouts ring pops once
+    /// it's visible again (after the summary closes), then clears it
+    var celebrateGoalOnReturn = false
+
     private init() {
         if let saved = WorkoutDraft.load(), !saved.exercises.isEmpty {
             draft = saved

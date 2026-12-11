@@ -130,6 +130,8 @@ struct AnalyticsView: View {
 struct StreakBadge: View {
     let currentStreak: Int
     let weeklyGoal: Int
+    /// This week's goal is already met: the flame stays lit and flickers until the week ends
+    var goalMetThisWeek: Bool = false
     @State private var showingInfo = false
 
     private var isActive: Bool { currentStreak > 0 }
@@ -143,6 +145,9 @@ struct StreakBadge: View {
                 Image(systemName: isActive ? "flame.fill" : "flame")
                     .symbolRenderingMode(isActive ? .multicolor : .monochrome)
                     .foregroundStyle(isActive ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    // Bounces when the streak changes (SF Symbol effects respect Reduce Motion)
+                    .symbolEffect(.bounce, value: currentStreak)
+                    .symbolEffect(.breathe, options: .repeat(.continuous), isActive: goalMetThisWeek)
                 if isActive {
                     Text("\(currentStreak)")
                         .font(.metric(.headline))
@@ -160,6 +165,12 @@ struct StreakBadge: View {
                 Text("Consecutive weeks meeting your goal of \(weeklyGoal) workout\(weeklyGoal == 1 ? "" : "s") per week.")
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if goalMetThisWeek {
+                    Label("This week's goal is met", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.positive)
+                }
             }
             .padding()
             .frame(width: 240)

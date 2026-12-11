@@ -16,43 +16,60 @@ struct LoggingBottomBar: View {
     /// Sets with a weight or reps entered
     let loggedSets: Int
     let exerciseCount: Int
+    /// While typing only Add Exercise stays, floating above the keyboard
+    var isCompact: Bool = false
     let onAddExercise: () -> Void
+
+    @Namespace private var glass
 
     var body: some View {
         GlassEffectContainer(spacing: Spacing.sm) {
             HStack(spacing: Spacing.sm) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let startedAt {
-                        TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                            Text(LoggingBottomBar.elapsedString(from: startedAt, to: context.date))
-                                .font(.metric(.headline))
-                                .contentTransition(.numericText())
-                        }
-                        .accessibilityLabel("Elapsed time")
-                    }
-
-                    Text(progressText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText(value: Double(loggedSets)))
+                if isCompact {
+                    Spacer()
+                } else {
+                    progressCapsule
+                        .glassEffect(.regular, in: .capsule)
+                        .glassEffectID("progress", in: glass)
                 }
-                .padding(.horizontal, Spacing.md)
-                .padding(.vertical, Spacing.xs)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-                .glassEffect(.regular, in: .capsule)
 
+                // The same glass shape in both states, so it morphs into place
                 Button(action: onAddExercise) {
                     Image(systemName: "plus")
                         .font(.title3.weight(.semibold))
+                        .foregroundStyle(.primary)
                         .frame(width: 50, height: 50)
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("add", in: glass)
                 .accessibilityLabel("Add exercise")
             }
         }
         .padding(.horizontal, Spacing.md)
         .padding(.bottom, Spacing.xs)
+    }
+
+    private var progressCapsule: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let startedAt {
+                TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                    Text(LoggingBottomBar.elapsedString(from: startedAt, to: context.date))
+                        .font(.metric(.headline))
+                        .contentTransition(.numericText())
+                }
+                .accessibilityLabel("Elapsed time")
+            }
+
+            Text(progressText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .contentTransition(.numericText(value: Double(loggedSets)))
+        }
+        .padding(.horizontal, Spacing.md)
+        .padding(.vertical, Spacing.xs)
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
     }
 
     /// "6 sets · 3 exercises"
@@ -86,6 +103,14 @@ struct WorkoutSummary: Identifiable {
     let setCount: Int
     let exerciseCount: Int
     let personalRecords: [NewPersonalRecord]
+    /// Set when this workout completed this week's goal
+    var goalMet: GoalMet? = nil
+
+    struct GoalMet {
+        let workouts: Int
+        let goal: Int
+        let streak: Int
+    }
 }
 
 /// Shown after saving a workout. Done closes it and the logger behind it.
@@ -123,6 +148,10 @@ struct WorkoutSummaryView: View {
                     statTile(value: "\(TempusFormat.volume(summary.volume)) kg", label: "Volume", icon: "scalemass.fill")
                     statTile(value: "\(summary.setCount)", label: summary.setCount == 1 ? "Set" : "Sets", icon: "square.stack.3d.up.fill")
                     statTile(value: "\(summary.exerciseCount)", label: summary.exerciseCount == 1 ? "Exercise" : "Exercises", icon: "list.bullet.clipboard.fill")
+                }
+
+                if let goalMet = summary.goalMet {
+                    goalMetCard(goalMet)
                 }
 
                 if hasRecords {
@@ -167,6 +196,32 @@ struct WorkoutSummaryView: View {
             .padding(.bottom, Spacing.xs)
         }
         .onAppear { appeared = true }
+    }
+
+    /// This workout hit the weekly goal: the moment to celebrate, since the home screen is hidden
+    private func goalMetCard(_ goalMet: WorkoutSummary.GoalMet) -> some View {
+        HStack(spacing: Spacing.sm) {
+            Image(systemName: "flame.fill")
+                .font(.largeTitle)
+                .symbolRenderingMode(.multicolor)
+                .foregroundStyle(.orange)
+                .symbolEffect(.bounce, value: appeared)
+                .symbolEffect(.breathe, options: .repeat(.continuous))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Weekly Goal Met")
+                    .font(.headline)
+                Text("\(goalMet.workouts) of \(goalMet.goal) workouts\(goalMet.streak > 1 ? " · \(goalMet.streak)-week streak" : "")")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tempusCard()
+        .accessibilityElement(children: .combine)
     }
 
     private func statTile(value: String, label: String, icon: String) -> some View {

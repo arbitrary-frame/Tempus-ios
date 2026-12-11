@@ -461,6 +461,7 @@ struct SetRow: View {
         Text("\(set.setNumber)")
             .font(.metric(.subheadline))
             .foregroundStyle(.secondary)
+            .contentTransition(.numericText(value: Double(set.setNumber)))
             .frame(width: 28, height: 28)
             .background(Circle().fill(Color.insetBackground))
             .frame(width: SetColumns.number)
