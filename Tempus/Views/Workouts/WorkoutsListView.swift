@@ -20,7 +20,6 @@ struct WorkoutsListView: View {
     @Binding var showWorkoutLoggerFromOnboarding: Bool
     @State private var showingWorkoutLogging = false
     @State private var selectedWorkout: WorkoutEntry?
-    @State private var showingRoutinePicker = false
     @State private var routineToStart: WorkoutRoutine?
     @State private var showingCalendar = false
     @State private var showingSettings = false
@@ -83,7 +82,18 @@ struct WorkoutsListView: View {
                     ContentUnavailableView {
                         Label("No Workouts Yet", systemImage: "figure.strengthtraining.traditional")
                     } description: {
-                        Text("Tap + to log your first workout")
+                        Text("Log your first workout to start tracking your progress")
+                    } actions: {
+                        Button {
+                            startWorkout { showingWorkoutLogging = true }
+                        } label: {
+                            Label("Start Workout", systemImage: "plus")
+                                .labelStyle(.titleAndIcon)
+                                .font(.headline)
+                                .padding(.horizontal, Spacing.sm)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
                     }
                 } else {
                     WorkoutsListContent(
@@ -141,8 +151,8 @@ struct WorkoutsListView: View {
 
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
 
-                // Actions
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                // Calendar (also where to log a workout for another day)
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingCalendar = true
                     } label: {
@@ -150,32 +160,6 @@ struct WorkoutsListView: View {
                             .accessibilityLabel("Workout calendar")
                     }
 
-                    Menu {
-                        Button {
-                            startWorkout { showingWorkoutLogging = true }
-                        } label: {
-                            Label("Quick Log", systemImage: "plus.circle")
-                        }
-
-                        if !routines.isEmpty {
-                            Divider()
-
-                            Menu {
-                                ForEach(routines) { routine in
-                                    Button {
-                                        startWorkout { routineToStart = routine }
-                                    } label: {
-                                        Text(routine.name)
-                                    }
-                                }
-                            } label: {
-                                Label("Start from Routine", systemImage: "arrow.triangle.2.circlepath")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .accessibilityLabel("New workout")
-                    }
                 }
             }
             .fullScreenCover(isPresented: $showingWorkoutLogging) {
@@ -279,8 +263,9 @@ struct WorkoutsListContent: View {
     let onStartRoutine: (WorkoutRoutine) -> Void
 
     private let calendar = Calendar.current
+    private let activeWorkout = ActiveWorkoutStore.shared
 
-    /// Routines for the empty week: the three most recently done, oldest of those first
+    /// Routines for the start card: the three most recently done, oldest of those first
     private var routineOptions: [RoutineStartOption] {
         var lastDone: [UUID: Date] = [:]
         for workout in allWorkouts {
@@ -405,18 +390,6 @@ struct WorkoutsListContent: View {
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
             .listRowSeparator(.hidden)
 
-            if workoutsThisWeek.isEmpty {
-                EmptyWeekView(
-                    isCurrentWeek: weekOffset == 0,
-                    routineOptions: weekOffset == 0 ? routineOptions : [],
-                    onStartWorkout: onStartWorkout,
-                    onStartRoutine: onStartRoutine
-                )
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                    .listRowSeparator(.hidden)
-            }
-
             // Workouts for this week
             let prWorkouts = workoutsWithPersonalRecords
             ForEach(workoutsThisWeek) { workout in
@@ -438,6 +411,22 @@ struct WorkoutsListContent: View {
                         Label("Delete", systemImage: "trash")
                     }
                 }
+            }
+
+            // Start (this week) below the week's workouts, or a rest-week note for empty past weeks
+            if weekOffset == 0 || workoutsThisWeek.isEmpty {
+                WeekStartCard(
+                    isCurrentWeek: weekOffset == 0,
+                    hasWorkouts: !workoutsThisWeek.isEmpty,
+                    routineOptions: weekOffset == 0 ? routineOptions : [],
+                    inProgressName: activeWorkout.draft?.name,
+                    onStartWorkout: onStartWorkout,
+                    onStartRoutine: onStartRoutine,
+                    onResume: { activeWorkout.resume() }
+                )
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
