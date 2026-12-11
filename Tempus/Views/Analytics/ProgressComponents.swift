@@ -16,12 +16,15 @@ struct WeekPoint: Identifiable {
     let weekStart: Date
     let workouts: Int
     let volume: Double
+    /// Marked as a deload week, so lower numbers are expected
+    var isDeload: Bool = false
     var id: Date { weekStart }
+    var weekEnd: Date { weekStart.addingTimeInterval(weekSeconds) }
 }
 
 enum ProgressData {
     /// Every week from the first workout's week to this week, including empty ones
-    static func weeks(from workouts: [WorkoutEntry], calendar: Calendar = .current) -> [WeekPoint] {
+    static func weeks(from workouts: [WorkoutEntry], deloadWeeksRaw: String = "", calendar: Calendar = .current) -> [WeekPoint] {
         guard let first = workouts.map(\.workoutDate).min() else { return [] }
         var counts: [Date: Int] = [:]
         var volumes: [Date: Double] = [:]
@@ -35,7 +38,12 @@ enum ProgressData {
         var week = calendar.startOfWeek(for: first)
         let thisWeek = calendar.startOfWeek(for: Date())
         while week <= thisWeek {
-            points.append(WeekPoint(weekStart: week, workouts: counts[week] ?? 0, volume: volumes[week] ?? 0))
+            points.append(WeekPoint(
+                weekStart: week,
+                workouts: counts[week] ?? 0,
+                volume: volumes[week] ?? 0,
+                isDeload: DeloadService.isDeloadWeek(week, raw: deloadWeeksRaw)
+            ))
             guard let next = calendar.date(byAdding: .weekOfYear, value: 1, to: week) else { break }
             week = next
         }
@@ -113,6 +121,8 @@ private struct ChartCard<Content: View>: View {
     let title: String
     let summary: String
     let readout: String?
+    /// Shows the deload legend under the chart
+    var showsDeloadLegend: Bool = false
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -127,10 +137,31 @@ private struct ChartCard<Content: View>: View {
                     .animation(.snappy, value: readout)
             }
             content
+
+            if showsDeloadLegend {
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.recovery.opacity(0.25))
+                        .frame(width: 12, height: 12)
+                    Text("Deload week")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .tempusCard()
     }
+}
+
+/// Faint teal band behind a deload week
+private func deloadBand(_ week: WeekPoint) -> some ChartContent {
+    RectangleMark(
+        xStart: .value("Week start", week.weekStart),
+        xEnd: .value("Week end", week.weekEnd)
+    )
+    .foregroundStyle(Color.recovery.opacity(0.12))
 }
 
 /// How many weeks the charts show at once; older weeks scroll into view
@@ -179,12 +210,16 @@ struct WeeklyWorkoutsChartCard: View {
 
     private var readout: String? {
         guard let week = selectedWeek else { return nil }
-        return "\(ProgressData.weekLabel(week.weekStart)) · \(week.workouts) workout\(week.workouts == 1 ? "" : "s")"
+        return "\(ProgressData.weekLabel(week.weekStart)) · \(week.workouts) workout\(week.workouts == 1 ? "" : "s")\(week.isDeload ? " · Deload" : "")"
     }
 
     var body: some View {
-        ChartCard(title: "Workouts per Week", summary: summary, readout: readout) {
+        ChartCard(title: "Workouts per Week", summary: summary, readout: readout, showsDeloadLegend: weeks.contains(where: \.isDeload)) {
             Chart {
+                ForEach(weeks.filter(\.isDeload)) { week in
+                    deloadBand(week)
+                }
+
                 ForEach(weeks) { week in
                     BarMark(
                         x: .value("Week", week.weekStart, unit: .weekOfYear),
@@ -237,8 +272,8 @@ struct WeeklyVolumeChartCard: View {
         return weeks.first { $0.weekStart == week }
     }
 
-    /// Weeks with training only, so rest weeks don't drag the average down
-    private var trainedWeeks: [WeekPoint] { weeks.filter { $0.volume > 0 } }
+    /// Normal training weeks only, so rest and deload weeks don't drag the average down
+    private var trainedWeeks: [WeekPoint] { weeks.filter { $0.volume > 0 && !$0.isDeload } }
 
     private var summary: String {
         guard !trainedWeeks.isEmpty else { return "No volume logged yet" }
@@ -249,12 +284,16 @@ struct WeeklyVolumeChartCard: View {
 
     private var readout: String? {
         guard let week = selectedWeek else { return nil }
-        return "\(ProgressData.weekLabel(week.weekStart)) · \(TempusFormat.volume(week.volume)) kg"
+        return "\(ProgressData.weekLabel(week.weekStart)) · \(TempusFormat.volume(week.volume)) kg\(week.isDeload ? " · Deload" : "")"
     }
 
     var body: some View {
-        ChartCard(title: "Weekly Volume", summary: summary, readout: readout) {
+        ChartCard(title: "Weekly Volume", summary: summary, readout: readout, showsDeloadLegend: weeks.contains(where: \.isDeload)) {
             Chart {
+                ForEach(weeks.filter(\.isDeload)) { week in
+                    deloadBand(week)
+                }
+
                 ForEach(weeks) { week in
                     AreaMark(
                         x: .value("Week", week.weekStart, unit: .weekOfYear),

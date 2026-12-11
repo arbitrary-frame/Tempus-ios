@@ -12,11 +12,12 @@ struct AnalyticsView: View {
     @Query(sort: \WorkoutEntry.workoutDate, order: .reverse) private var workouts: [WorkoutEntry]
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared) private var weeklyWorkoutGoal: Int = 3
+    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
     @State private var searchText = ""
     @State private var selectedLift: Exercise?
     @Namespace private var liftTransition
 
-    private var weeks: [WeekPoint] { ProgressData.weeks(from: workouts) }
+    private var weeks: [WeekPoint] { ProgressData.weeks(from: workouts, deloadWeeksRaw: deloadWeeksRaw) }
 
     private var lifts: [LiftSummary] { LiftSummary.all(workouts: workouts, exercises: exercises) }
 
