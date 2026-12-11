@@ -112,8 +112,14 @@ struct WeekHeroCard: View {
     let exerciseCount: Int
 
     @State private var animatedProgress: Double = 0
-    @State private var showCelebration = false
     @State private var hasCelebrated = false
+    /// Bumped when the goal is reached; drives the ring's keyframe pop and the ✓ bounce
+    @State private var celebrationCount = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var fillAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.6, dampingFraction: 0.75)
+    }
 
     private var progress: Double {
         guard weeklyGoal > 0 else { return 0 }
@@ -138,12 +144,16 @@ struct WeekHeroCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .tempusCard(padding: Spacing.lg)
+        // Numbers count to their new values when a workout is saved or deleted
+        .animation(reduceMotion ? nil : .snappy, value: volume)
+        .animation(reduceMotion ? nil : .snappy, value: setCount)
+        .animation(reduceMotion ? nil : .snappy, value: exerciseCount)
         .onAppear {
-            withAnimation(.spring(response: 0.8, dampingFraction: 0.8)) { animatedProgress = progress }
+            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.8, dampingFraction: 0.8)) { animatedProgress = progress }
             hasCelebrated = goalMet
         }
         .onChange(of: progress) { _, newValue in
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.75)) { animatedProgress = newValue }
+            withAnimation(fillAnimation) { animatedProgress = newValue }
             if goalMet && !hasCelebrated {
                 hasCelebrated = true
                 celebrate()
@@ -171,6 +181,8 @@ struct WeekHeroCard: View {
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.heavy))
                         .foregroundStyle(.positive)
+                        .symbolEffect(.bounce, value: celebrationCount)
+                        .transition(.scale.combined(with: .opacity))
                 }
                 Text("\(workoutCount)/\(weeklyGoal)")
                     .font(.metric(.title2))
@@ -180,13 +192,21 @@ struct WeekHeroCard: View {
                     .foregroundStyle(.secondary)
             }
 
-            if showCelebration {
-                ForEach(0..<12, id: \.self) { index in
-                    Circle()
-                        .fill(index.isMultiple(of: 2) ? Color.accentColor : Color.positive)
-                        .frame(width: 5, height: 5)
-                        .modifier(ParticleModifier(index: index))
-                }
+        }
+        // Goal reached: the ring pops and glows green once
+        .keyframeAnimator(initialValue: RingCelebration(), trigger: celebrationCount) { content, frame in
+            content
+                .scaleEffect(frame.scale)
+                .shadow(color: Color.positive.opacity(frame.glow), radius: 14)
+        } keyframes: { _ in
+            KeyframeTrack(\.scale) {
+                SpringKeyframe(1.1, duration: 0.22, spring: .snappy)
+                SpringKeyframe(0.97, duration: 0.18)
+                SpringKeyframe(1, duration: 0.35, spring: .bouncy)
+            }
+            KeyframeTrack(\.glow) {
+                LinearKeyframe(0.7, duration: 0.2)
+                LinearKeyframe(0, duration: 0.7)
             }
         }
         .frame(width: 112, height: 112)
@@ -224,12 +244,16 @@ struct WeekHeroCard: View {
 
     private func celebrate() {
         HapticManager.shared.trigger(.success)
-        showCelebration = true
-        Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            showCelebration = false
-        }
+        // With Reduce Motion the haptic and the green ring are the celebration
+        guard !reduceMotion else { return }
+        celebrationCount += 1
     }
+}
+
+/// Animated values for the goal-reached ring pop
+private struct RingCelebration {
+    var scale: Double = 1
+    var glow: Double = 0
 }
 
 // MARK: - Workout card
@@ -258,7 +282,8 @@ struct WorkoutCardView: View {
 
     /// "5 exercises · 15 sets · 3.5k kg": short enough to always fit on one line
     static func breakdown(_ workout: WorkoutEntry) -> String {
-        let exercises = workout.exercisesData.count
+        // Routine exercises left empty don't count
+        let exercises = workout.exercisesData.filter { $0.sets.contains(where: \.hasData) }.count
         let sets = workout.exercisesData.reduce(0) { $0 + $1.sets.filter(\.hasData).count }
         var parts = ["\(exercises) exercise\(exercises == 1 ? "" : "s")"]
         if sets > 0 { parts.append("\(sets) set\(sets == 1 ? "" : "s")") }

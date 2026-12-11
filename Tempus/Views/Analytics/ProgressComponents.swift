@@ -78,6 +78,7 @@ struct ProgressSummaryGrid: View {
     let goalsMet: Int
     let monthVolume: Double
     let monthPRs: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: Spacing.sm), GridItem(.flexible(), spacing: Spacing.sm)], spacing: Spacing.sm) {
@@ -86,6 +87,10 @@ struct ProgressSummaryGrid: View {
             tile(value: TempusFormat.volume(monthVolume), unit: "kg", label: "Volume this month", icon: "scalemass.fill", numeric: monthVolume)
             tile(value: "\(monthPRs)", unit: monthPRs == 1 ? "PR" : "PRs", label: "PRs this month", icon: "trophy.fill", numeric: Double(monthPRs))
         }
+        .animation(reduceMotion ? nil : .snappy, value: streak)
+        .animation(reduceMotion ? nil : .snappy, value: goalsMet)
+        .animation(reduceMotion ? nil : .snappy, value: monthVolume)
+        .animation(reduceMotion ? nil : .snappy, value: monthPRs)
     }
 
     private func tile(value: String, unit: String, label: String, icon: String, numeric: Double) -> some View {

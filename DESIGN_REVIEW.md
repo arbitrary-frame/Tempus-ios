@@ -271,9 +271,10 @@ The Routines and Exercises tabs are rarely opened: routines are started from the
 - [ ] (Deferred) Routine symbols instead of emoji: needs a SwiftData migration plan.
 
 ### Phase 7: Motion & delight (`feature/motion-pass`)
-- [ ] Goal-reached `keyframeAnimator` ring close and flame `symbolEffect`, replacing the particle and `asyncAfter` code.
-- [ ] Insert and remove transitions for exercises and sets, `numericText` everywhere metrics change, and `GlassEffectContainer` morphs.
-- [ ] Reduce Motion fallbacks throughout.
+- [x] Goal reached: the ring pops and glows green once (`keyframeAnimator`) and the ✓ bounces; the streak flame bounces when it changes. Replaces the particle burst and its `Task.sleep`.
+- [x] Sets and drop sets animate in and out as list rows; set numbers count when renumbered; goal card and Progress tiles count to new values.
+- [x] Logger bottom bar is one `GlassEffectContainer`: while typing the progress capsule folds away and + morphs into its floating spot (`glassEffectID`).
+- [x] Reduce Motion: weeks cross-fade instead of sliding, no ring pop (haptic only), no number-count animations; SF Symbol effects adapt on their own.
 
 ### Phase 8: Icon & widgets (`feature/icon-and-widgets`)
 - [x] Lock Screen goal ring (`accessoryCircular` on the Workout Goal widget): a ring towards the weekly goal with "2/3", or a ✓ when the goal is met. Tap to open Tempus. Shipped early, separately from this phase.

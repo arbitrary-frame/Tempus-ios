@@ -143,6 +143,8 @@ struct StreakBadge: View {
                 Image(systemName: isActive ? "flame.fill" : "flame")
                     .symbolRenderingMode(isActive ? .multicolor : .monochrome)
                     .foregroundStyle(isActive ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    // Bounces when the streak changes (SF Symbol effects respect Reduce Motion)
+                    .symbolEffect(.bounce, value: currentStreak)
                 if isActive {
                     Text("\(currentStreak)")
                         .font(.metric(.headline))

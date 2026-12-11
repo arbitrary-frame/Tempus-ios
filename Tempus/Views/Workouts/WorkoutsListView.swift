@@ -35,6 +35,16 @@ struct WorkoutsListView: View {
     @State private var weekOffset: Int = 0  // 0 = current week, -1 = last week, +1 = next week
     /// Edge the new week slides in from
     @State private var weekInsertionEdge: Edge = .leading
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Weeks slide in from the side they come from; with Reduce Motion they cross-fade
+    private var weekTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: weekInsertionEdge).combined(with: .opacity),
+            removal: .move(edge: weekInsertionEdge == .leading ? .trailing : .leading).combined(with: .opacity)
+        )
+    }
     @Namespace private var cardTransition
 
     // Computed week boundaries
@@ -115,10 +125,7 @@ struct WorkoutsListView: View {
                         }
                     )
                     .id(weekOffset)
-                    .transition(.asymmetric(
-                        insertion: .move(edge: weekInsertionEdge).combined(with: .opacity),
-                        removal: .move(edge: weekInsertionEdge == .leading ? .trailing : .leading).combined(with: .opacity)
-                    ))
+                    .transition(weekTransition)
                 }
             }
             .background(Color.appBackground)
@@ -321,8 +328,11 @@ struct WorkoutsListContent: View {
         workoutsThisWeek.count
     }
 
+    /// Exercises with at least one logged set (routine exercises left empty don't count)
     private var exerciseCount: Int {
-        workoutsThisWeek.reduce(0) { $0 + $1.exercisesData.count }
+        workoutsThisWeek.reduce(0) { total, workout in
+            total + workout.exercisesData.filter { $0.sets.contains(where: \.hasData) }.count
+        }
     }
 
     private var totalWeight: Double {
@@ -436,26 +446,6 @@ struct WorkoutsListContent: View {
     }
 }
 
-// Particle animation for celebration
-struct ParticleModifier: ViewModifier {
-    let index: Int
-    @State private var isActive = false
-
-    func body(content: Content) -> some View {
-        content
-            .offset(
-                x: isActive ? cos(Double(index) * .pi / 6) * 50 : 0,
-                y: isActive ? sin(Double(index) * .pi / 6) * 50 : 0
-            )
-            .opacity(isActive ? 0 : 1)
-            .scaleEffect(isActive ? 1.5 : 0.5)
-            .onAppear {
-                withAnimation(.easeOut(duration: 1.0)) {
-                    isActive = true
-                }
-            }
-    }
-}
 
 // Individual Stat Bubble
 struct StatBubble: View {

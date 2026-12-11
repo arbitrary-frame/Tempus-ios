@@ -219,31 +219,13 @@ struct WorkoutLoggingView: View {
                 }
             }
             .safeAreaBar(edge: .bottom) {
-                if focusedField {
-                    // While typing, only Add Exercise stays, floating above the keyboard
-                    HStack {
-                        Spacer()
-                        Button { showingExercisePicker = true } label: {
-                            Image(systemName: "plus")
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 50, height: 50)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .accessibilityLabel("Add exercise")
-                    }
-                    .padding(.horizontal, Spacing.md)
-                    .padding(.bottom, Spacing.xs)
-                    .transition(.opacity)
-                } else {
-                    LoggingBottomBar(
-                        startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
-                        loggedSets: loggedSetCount,
-                        exerciseCount: workoutExercises.count,
-                        onAddExercise: { showingExercisePicker = true }
-                    )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                LoggingBottomBar(
+                    startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
+                    loggedSets: loggedSetCount,
+                    exerciseCount: workoutExercises.count,
+                    isCompact: focusedField,
+                    onAddExercise: { showingExercisePicker = true }
+                )
             }
             .animation(.snappy, value: focusedField)
             .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {

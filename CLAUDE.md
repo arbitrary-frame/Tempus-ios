@@ -119,7 +119,7 @@ gh pr create --title "Title" --body "Description"
 - **Type:** Text styles only (no `.system(size:)` except decorative glyphs); stats use `Font.metric()`
 - **Icons:** SF Symbols 7 throughout (never custom icons unless necessary)
 - **Haptics:** Use `HapticManager.shared.trigger(.type)` for feedback
-- **Animations:** Spring animations (`.spring(response: 0.3)`)
+- **Animations:** Spring/snappy animations; check `@Environment(\.accessibilityReduceMotion)` and fall back to fades or no animation (see `WeekHeroCard`, week paging in `WorkoutsListView`). Celebrations use `keyframeAnimator` with a trigger counter, not timers
 
 ### UK Localization (IMPORTANT)
 - Date format: DD/MM/YYYY (use `Locale(identifier: "en_GB")`)
