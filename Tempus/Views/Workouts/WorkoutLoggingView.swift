@@ -209,6 +209,17 @@ struct WorkoutLoggingView: View {
                     }
                 }
 
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+                // Finish stays reachable while the keyboard hides the bottom bar
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Finish", action: requestSave)
+                        .fontWeight(.semibold)
+                        .buttonStyle(.glassProminent)
+                        // Prominent glass doesn't dim when disabled, so grey it out explicitly
+                        .tint(canSave ? Color.accentColor : Color(uiColor: .systemGray3))
+                        .disabled(!canSave)
+                }
             }
             .safeAreaBar(edge: .bottom) {
                 // Hidden while typing so the keyboard has room
@@ -217,9 +228,7 @@ struct WorkoutLoggingView: View {
                         startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
                         loggedSets: loggedSetCount,
                         exerciseCount: workoutExercises.count,
-                        canFinish: canSave,
-                        onAddExercise: { showingExercisePicker = true },
-                        onFinish: requestSave
+                        onAddExercise: { showingExercisePicker = true }
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }

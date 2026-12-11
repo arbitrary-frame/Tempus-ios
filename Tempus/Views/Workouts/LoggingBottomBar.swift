@@ -2,8 +2,8 @@
 //  LoggingBottomBar.swift
 //  Tempus
 //
-//  Floating glass bar at the bottom of the logger: elapsed time, set progress,
-//  Add Exercise and Finish. Plus the summary shown after finishing.
+//  Floating glass bar at the bottom of the logger: elapsed time, set progress and
+//  Add Exercise (Finish is top right). Plus the summary shown after finishing.
 //
 
 import SwiftUI
@@ -16,9 +16,7 @@ struct LoggingBottomBar: View {
     /// Sets with a weight or reps entered
     let loggedSets: Int
     let exerciseCount: Int
-    let canFinish: Bool
     let onAddExercise: () -> Void
-    let onFinish: () -> Void
 
     var body: some View {
         GlassEffectContainer(spacing: Spacing.sm) {
@@ -51,18 +49,6 @@ struct LoggingBottomBar: View {
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .accessibilityLabel("Add exercise")
-
-                Button(action: onFinish) {
-                    Text("Finish")
-                        .font(.headline)
-                        .padding(.horizontal, Spacing.sm)
-                        .frame(minHeight: 50)
-                }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.capsule)
-                // Prominent glass doesn't dim when disabled, so grey it out explicitly
-                .tint(canFinish ? Color.accentColor : Color(uiColor: .systemGray3))
-                .disabled(!canFinish)
             }
         }
         .padding(.horizontal, Spacing.md)

@@ -234,7 +234,7 @@ struct WeekHeroCard: View {
 
 // MARK: - Workout card
 
-/// Compact card for one workout: routine tile, name, top lifts, date and volume.
+/// Compact card for one workout: routine tile, name, exercises · sets · volume, and date.
 /// Also used by the calendar's week list.
 struct WorkoutCardView: View {
     let workout: WorkoutEntry
@@ -256,18 +256,14 @@ struct WorkoutCardView: View {
         return trimmed.isEmpty ? name : trimmed
     }
 
-    /// "Bench 75×9 · Incline Press 35×9 · +1"
-    static func topLiftSummary(_ exercises: [WorkoutExerciseData], limit: Int = 2) -> String {
-        let lifts = exercises.compactMap { exercise -> String? in
-            guard let top = exercise.allWeightReps
-                .filter({ $0.weight > 0 || $0.reps > 0 })
-                .max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) else { return nil }
-            let value = top.weight > 0 ? "\(TempusFormat.weight(top.weight))×\(top.reps)" : "\(top.reps) reps"
-            return "\(exercise.exerciseName) \(value)"
-        }
-        guard !lifts.isEmpty else { return "No sets logged" }
-        let shown = lifts.prefix(limit).joined(separator: " · ")
-        return lifts.count > limit ? "\(shown) · +\(lifts.count - limit)" : shown
+    /// "5 exercises · 15 sets · 3.5k kg": short enough to always fit on one line
+    static func breakdown(_ workout: WorkoutEntry) -> String {
+        let exercises = workout.exercisesData.count
+        let sets = workout.exercisesData.reduce(0) { $0 + $1.sets.filter(\.hasData).count }
+        var parts = ["\(exercises) exercise\(exercises == 1 ? "" : "s")"]
+        if sets > 0 { parts.append("\(sets) set\(sets == 1 ? "" : "s")") }
+        if workout.totalVolume > 0 { parts.append("\(TempusFormat.volume(workout.totalVolume)) kg") }
+        return parts.joined(separator: " · ")
     }
 
     private var dateText: String {
@@ -293,13 +289,13 @@ struct WorkoutCardView: View {
                     }
                 }
 
-                Text(Self.topLiftSummary(workout.exercisesData))
-                    .font(.subheadline)
+                Text(Self.breakdown(workout))
+                    .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
-                Text("\(dateText) · \(TempusFormat.volume(workout.totalVolume)) kg")
-                    .font(.caption.monospacedDigit())
+                Text(dateText)
+                    .font(.caption)
                     .foregroundStyle(.tertiary)
             }
 
@@ -478,5 +474,77 @@ private struct RoutineStartRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Start \(option.routine.name)")
         .accessibilityValue(lastDoneText)
+    }
+}
+
+// MARK: - Deload badge
+
+/// Toolbar badge beside the streak, shown while this week is a deload or one is due.
+/// Tap for what a deload means and to switch this week's deload on or off.
+struct DeloadBadge: View {
+    enum Status: Equatable {
+        case active
+        case due(weeksWithoutDeload: Int)
+    }
+
+    let status: Status
+    let weightPercent: Int
+    let onSetDeload: (Bool) -> Void
+
+    @State private var showingInfo = false
+
+    private var isActive: Bool { status == .active }
+
+    var body: some View {
+        Button {
+            HapticManager.shared.trigger(.light)
+            showingInfo = true
+        } label: {
+            Image(systemName: isActive ? "arrow.down.right.circle.fill" : "arrow.down.right.circle")
+                .foregroundStyle(.recovery)
+                .symbolEffect(.pulse, options: .repeat(.periodic(delay: 3)), isActive: !isActive)
+        }
+        .accessibilityLabel(isActive ? "Deload week" : "Deload due")
+        .popover(isPresented: $showingInfo, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    Text(title)
+                        .font(.headline)
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Toggle("Deload This Week", isOn: Binding(
+                    get: { isActive },
+                    set: { newValue in
+                        HapticManager.shared.trigger(newValue ? .success : .light)
+                        onSetDeload(newValue)
+                    }
+                ))
+                .font(.subheadline.weight(.semibold))
+                .tint(.recovery)
+            }
+            .padding()
+            .frame(width: 280)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var title: String {
+        switch status {
+        case .active: "Deload Week"
+        case .due(let weeks): "\(weeks) Weeks Without a Deload"
+        }
+    }
+
+    private var message: String {
+        switch status {
+        case .active:
+            "~\(weightPercent)% weight and about half the sets. Stop well short of failure. Suggestions in the logger are scaled down."
+        case .due:
+            "A lighter week helps clear built-up fatigue. Turn it on to scale this week's suggestions to ~\(weightPercent)% weight and about half the sets."
+        }
     }
 }

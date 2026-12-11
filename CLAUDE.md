@@ -82,7 +82,7 @@ gh pr create --title "Title" --body "Description"
 
 ### Core Views
 - `Tempus/Views/Workouts/WorkoutsListView.swift` - Workouts home: swipeable weeks, goal hero card, workout cards with zoom transition into `WorkoutEditView` (components in `WorkoutsHomeComponents.swift`; `WorkoutCardView` is shared with the calendar)
-- `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout logger (cards from `ExerciseCardSection.swift`, floating `LoggingBottomBar` with Finish → `WorkoutSummaryView`). `WorkoutEditView` shares the cards
+- `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout logger (cards from `ExerciseCardSection.swift`; Finish top right → `WorkoutSummaryView`; floating `LoggingBottomBar` with timer and Add Exercise). `WorkoutEditView` shares the cards
 - `Tempus/Views/Exercises/ExercisesListView.swift` - Exercise library
 - `Tempus/Views/Analytics/AnalyticsView.swift` - Progress tab (analytics dashboard)
 - `Tempus/Views/Settings/SettingsView.swift` - App settings (sheet from the gear on the Workouts tab)

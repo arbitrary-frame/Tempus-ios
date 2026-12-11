@@ -20,6 +20,8 @@ struct WorkoutsListView: View {
     @State private var routineToStart: WorkoutRoutine?
     @State private var showingCalendar = false
     @State private var showingSettings = false
+    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
+    @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
     @State private var pendingStart: PendingWorkoutStart?
     @State private var saveErrorMessage: String?
     @AppStorage("userName") private var userName: String = ""
@@ -52,6 +54,17 @@ struct WorkoutsListView: View {
     // Filtered workouts for displayed week
     private var workoutsThisWeek: [WorkoutEntry] {
         workouts.filter { $0.workoutDate >= currentWeekStart && $0.workoutDate < currentWeekEnd }
+    }
+
+    /// This week's deload state for the toolbar badge: active, due, or neither (badge hidden)
+    private var deloadStatus: DeloadBadge.Status? {
+        if DeloadService.isDeloadWeek(Date(), raw: deloadWeeksRaw) { return .active }
+        let firstWorkoutDate = workouts.last?.workoutDate
+        guard DeloadService.shouldSuggestDeload(raw: deloadWeeksRaw, firstWorkoutDate: firstWorkoutDate),
+              let weeks = DeloadService.weeksWithoutDeload(raw: deloadWeeksRaw, firstWorkoutDate: firstWorkoutDate) else {
+            return nil
+        }
+        return .due(weeksWithoutDeload: weeks)
     }
 
     // Current streak (uses all workouts, not just displayed week)
@@ -110,8 +123,15 @@ struct WorkoutsListView: View {
                     }
                 }
 
-                // Status
-                ToolbarItem(placement: .topBarTrailing) {
+                // Status: deload (only when active or due) and streak
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if let deloadStatus {
+                        DeloadBadge(status: deloadStatus, weightPercent: deloadWeightPercent) { isDeload in
+                            withAnimation(.snappy) {
+                                deloadWeeksRaw = DeloadService.settingDeload(isDeload, forWeekOf: Date(), raw: deloadWeeksRaw)
+                            }
+                        }
+                    }
                     StreakBadge(currentStreak: currentStreak, weeklyGoal: weeklyWorkoutGoal)
                 }
 
@@ -270,22 +290,6 @@ struct WorkoutsListContent: View {
         return recent.reversed()
     }
 
-    @AppStorage(DeloadKey.weeks) private var deloadWeeksRaw: String = ""
-    @AppStorage(DeloadKey.weightPercent) private var deloadWeightPercent: Int = DeloadService.defaultWeightPercent
-
-    /// Weeks without a deload, when it's time to suggest one (current week only)
-    private var deloadSuggestionWeeks: Int? {
-        guard weekOffset == 0,
-              DeloadService.shouldSuggestDeload(raw: deloadWeeksRaw, firstWorkoutDate: allWorkouts.last?.workoutDate) else {
-            return nil
-        }
-        return DeloadService.weeksWithoutDeload(raw: deloadWeeksRaw, firstWorkoutDate: allWorkouts.last?.workoutDate)
-    }
-
-    private var isDisplayedWeekDeload: Bool {
-        DeloadService.isDeloadWeek(currentWeekStart, raw: deloadWeeksRaw)
-    }
-
     // Computed week boundaries based on weekOffset
     private var currentWeekStart: Date {
         let now = Date()
@@ -374,39 +378,6 @@ struct WorkoutsListContent: View {
 
     var body: some View {
         List {
-            // Deload prompt (stays until a deload week is started) or deload week indicator
-            if let weeks = deloadSuggestionWeeks {
-                Section {
-                    DeloadPromptRow(weeksWithoutDeload: weeks) {
-                        HapticManager.shared.trigger(.success)
-                        withAnimation(.snappy) {
-                            deloadWeeksRaw = DeloadService.settingDeload(true, forWeekOf: Date(), raw: deloadWeeksRaw)
-                        }
-                    }
-                    .tempusCard()
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                .listRowSeparator(.hidden)
-            } else if isDisplayedWeekDeload {
-                Section {
-                    Label {
-                        Text("Deload week · ~\(deloadWeightPercent)% weight, about half the sets")
-                            .font(.subheadline)
-                    } icon: {
-                        Image(systemName: "arrow.down.right.circle.fill")
-                            .foregroundStyle(.recovery)
-                            .symbolRenderingMode(.hierarchical)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Spacing.md)
-                    .background(Color.recovery.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                .listRowSeparator(.hidden)
-            }
-
             // Week header and goal hero (swipe either to change week)
             Section {
                 VStack(spacing: Spacing.sm) {
@@ -563,35 +534,4 @@ struct StatBubble: View {
 #Preview {
     WorkoutsListView(showWorkoutLoggerFromOnboarding: .constant(false))
         .modelContainer(for: [Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
-}
-
-
-/// Subtle prompt shown on the Workouts tab once it's been a while since the last deload
-struct DeloadPromptRow: View {
-    let weeksWithoutDeload: Int
-    let onStartDeload: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.down.right.circle")
-                .font(.title3)
-                .foregroundStyle(.recovery)
-                .symbolRenderingMode(.hierarchical)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(weeksWithoutDeload) weeks without a deload")
-                    .font(.subheadline.weight(.semibold))
-                Text("A lighter week helps clear built-up fatigue")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 8)
-
-            Button("Deload", action: onStartDeload)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(.recovery)
-        }
-    }
 }

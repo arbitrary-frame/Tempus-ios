@@ -3,9 +3,9 @@
 //  Tempus
 //
 //  One exercise in the logger or editor, drawn as an inset-grouped List section (a card):
-//  header with a "⋯" menu, last session, column headings, one row per set and the set buttons.
-//  Each set is its own row so it can be swiped to delete; drop sets live in the row's
-//  long-press menu.
+//  header (name → history, trash, long-press for a note), last session, column headings,
+//  one row per set and the set buttons. Each set is its own row: swipe left to delete,
+//  swipe right to add a drop set (also in the long-press menu).
 //
 
 import SwiftUI
@@ -62,6 +62,15 @@ struct ExerciseCardSection: View {
                 )
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 12))
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button {
+                        HapticManager.shared.trigger(.light)
+                        addDropSet(to: $set)
+                    } label: {
+                        Label("Drop Set", systemImage: "arrow.turn.down.right")
+                    }
+                    .tint(.accentColor)
+                }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     if entry.sets.count > 1 {
                         Button(role: .destructive) {
