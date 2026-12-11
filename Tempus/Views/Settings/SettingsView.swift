@@ -41,19 +41,23 @@ struct SettingsView: View {
             List {
                 // Appearance Section
                 Section("Appearance") {
-                    Picker("Theme", selection: Bindable(themeManager).theme) {
+                    Picker(selection: Bindable(themeManager).theme) {
                         ForEach(AppTheme.allCases) { theme in
                             Text(theme.title).tag(theme)
                         }
+                    } label: {
+                        SettingsLabel("Theme", systemImage: "circle.lefthalf.filled", color: .indigo)
                     }
                 }
 
                 // Goals Section
                 Section {
-                    Picker("Weekly Workout Goal", selection: $weeklyWorkoutGoal) {
+                    Picker(selection: $weeklyWorkoutGoal) {
                         ForEach(1...7, id: \.self) { number in
                             Text("\(number) workout\(number == 1 ? "" : "s")").tag(number)
                         }
+                    } label: {
+                        SettingsLabel("Weekly Workout Goal", systemImage: "target", color: .accentColor)
                     }
                     .onChange(of: weeklyWorkoutGoal) {
                         WidgetRefresher.reloadAll()
@@ -66,19 +70,22 @@ struct SettingsView: View {
 
                 // Deload Section
                 Section {
-                    Toggle("Deload This Week", isOn: Binding(
+                    Toggle(isOn: Binding(
                         get: { DeloadService.isDeloadWeek(Date(), raw: deloadWeeksRaw) },
                         set: { isDeload in
                             HapticManager.shared.trigger(.selection)
                             deloadWeeksRaw = DeloadService.settingDeload(isDeload, forWeekOf: Date(), raw: deloadWeeksRaw)
                         }
-                    ))
-                    .tint(.recovery)
+                    )) {
+                        SettingsLabel("Deload This Week", systemImage: "arrow.down.right", color: .recovery)
+                    }
 
-                    Picker("Deload Weight", selection: $deloadWeightPercent) {
+                    Picker(selection: $deloadWeightPercent) {
                         ForEach(DeloadService.weightPercentOptions, id: \.self) { percent in
                             Text("\(percent)%").tag(percent)
                         }
+                    } label: {
+                        SettingsLabel("Deload Weight", systemImage: "scalemass", color: .recovery)
                     }
                 } header: {
                     Text("Deload")
@@ -91,13 +98,13 @@ struct SettingsView: View {
                     Button {
                         showingImportPicker = true
                     } label: {
-                        Label("Import Data", systemImage: "square.and.arrow.down")
+                        SettingsLabel("Import Data", systemImage: "square.and.arrow.down", color: .blue)
                     }
 
                     Button {
                         exportAllData()
                     } label: {
-                        Label("Export All Data", systemImage: "square.and.arrow.up")
+                        SettingsLabel("Export All Data", systemImage: "square.and.arrow.up", color: .blue)
                     }
 
                     HStack {
@@ -127,7 +134,7 @@ struct SettingsView: View {
                     Button(role: .destructive) {
                         showingResetConfirmation = true
                     } label: {
-                        Label("Reset App to Default", systemImage: "exclamationmark.triangle.fill")
+                        SettingsLabel("Reset App to Default", systemImage: "exclamationmark.triangle.fill", color: .red, titleColor: .red)
                     }
                 } header: {
                     Text("Danger Zone")
@@ -732,4 +739,32 @@ struct ExportItem: Identifiable {
     SettingsView()
         .environment(ThemeManager())
         .modelContainer(for: [Exercise.self, WorkoutRoutine.self, WorkoutEntry.self])
+}
+
+/// Settings.app-style row label: white glyph on a tinted rounded square
+struct SettingsLabel: View {
+    let title: String
+    let systemImage: String
+    let color: Color
+    var titleColor: Color = .primary
+
+    init(_ title: String, systemImage: String, color: Color, titleColor: Color = .primary) {
+        self.title = title
+        self.systemImage = systemImage
+        self.color = color
+        self.titleColor = titleColor
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+                .foregroundStyle(titleColor)
+        } icon: {
+            Image(systemName: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+    }
 }

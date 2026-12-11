@@ -21,7 +21,7 @@ struct SaveWorkoutAsTemplateView: View {
 
     init(workoutExercises: [WorkoutExerciseEntry], defaultName: String) {
         self.workoutExercises = workoutExercises
-        _routineName = State(initialValue: defaultName + " Routine")
+        _routineName = State(initialValue: defaultName)
     }
 
     var isValid: Bool {
@@ -96,6 +96,7 @@ struct SaveWorkoutAsTemplateView: View {
             exercises: exercises
         )
 
+        routine.setExercises(exercises)
         modelContext.insert(routine)
         if let error = modelContext.saveOrRollback() {
             saveErrorMessage = error

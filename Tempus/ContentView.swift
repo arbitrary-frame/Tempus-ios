@@ -8,15 +8,17 @@
 import SwiftUI
 import SwiftData
 
-/// Top-level sections. Settings lives behind the gear on the Workouts tab.
+/// Top-level sections. Settings lives behind the gear on the Workouts tab;
+/// Routines and Exercises share the Library tab.
 enum AppTab: Hashable {
-    case workouts, routines, exercises, progress
+    case workouts, progress, library
 }
 
 struct ContentView: View {
     @Binding var selectedTab: AppTab
     @Binding var postOnboardingAction: PostOnboardingAction
     @State private var showPresetBrowser = false
+    @State private var librarySection: LibrarySection = .routines
     @State private var showWorkoutLogger = false
     @State private var activeWorkout = ActiveWorkoutStore.shared
     @State private var showingDiscardActiveWorkout = false
@@ -28,16 +30,12 @@ struct ContentView: View {
                 WorkoutsListView(showWorkoutLoggerFromOnboarding: $showWorkoutLogger)
             }
 
-            Tab("Routines", systemImage: "arrow.triangle.2.circlepath", value: AppTab.routines) {
-                WorkoutRoutinesListView()
-            }
-
-            Tab("Exercises", systemImage: "list.bullet.clipboard", value: AppTab.exercises) {
-                ExercisesListView(showPresetBrowserFromOnboarding: $showPresetBrowser)
-            }
-
             Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) {
                 AnalyticsView()
+            }
+
+            Tab("Library", systemImage: "books.vertical", value: AppTab.library) {
+                LibraryView(section: $librarySection, showPresetBrowserFromOnboarding: $showPresetBrowser)
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
@@ -86,8 +84,9 @@ struct ContentView: View {
     private func handlePostOnboardingAction() {
         switch postOnboardingAction {
         case .browsePresets:
-            // The Exercises tab presents the browser when it appears
-            selectedTab = .exercises
+            // Library → Exercises presents the browser when it appears
+            librarySection = .exercises
+            selectedTab = .library
             showPresetBrowser = true
             postOnboardingAction = .none
         case .createWorkout:

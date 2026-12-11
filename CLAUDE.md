@@ -84,10 +84,12 @@ gh pr create --title "Title" --body "Description"
 
 ### Core Views
 - `Tempus/Views/Workouts/WorkoutsListView.swift` - Workouts home: swipeable weeks, goal hero card, workout cards with zoom transition into `WorkoutEditView`, and a start control on This Week: empty week shows a card with recent routines + Empty Workout; otherwise a single Start Workout menu (Empty Workout, then routines), or Resume. No + button: back-dated workouts start from the calendar (components in `WorkoutsHomeComponents.swift`; `WorkoutCardView` is shared with the calendar)
-- `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout logger (cards from `ExerciseCardSection.swift`; Finish top right → `WorkoutSummaryView`; floating `LoggingBottomBar` with timer and Add Exercise). `WorkoutEditView` shares the cards
-- `Tempus/Views/Exercises/ExercisesListView.swift` - Exercise library
+- `Tempus/Views/Workouts/WorkoutLoggingView.swift` - Workout logger (cards from `ExerciseCardSection.swift`; Finish top right → `WorkoutSummaryView`; ⋯ menu with Save as Routine…, Update "Routine" (when exercises differ) and Discard; no routine prompt on Finish; floating `LoggingBottomBar` with timer and Add Exercise). `WorkoutEditView` shares the cards
+- `Tempus/ContentView.swift` - 3 tabs (`AppTab`): Workouts · Progress · Library
+- `Tempus/Views/LibraryView.swift` - Library tab: Routines / Exercises toggle in the nav bar, hosting `WorkoutRoutinesListView` and `ExercisesListView` (those two have no NavigationStack of their own)
+- `Tempus/Views/Exercises/ExercisesListView.swift` - Exercise library (Library → Exercises)
 - `Tempus/Views/Analytics/AnalyticsView.swift` - Progress tab: summary tiles, workouts-per-week bars, weekly volume, PR card and a searchable Lifts list opening `ExerciseHistoryView` (components in `ProgressComponents.swift`)
-- `Tempus/Views/Settings/SettingsView.swift` - App settings (sheet from the gear on the Workouts tab)
+- `Tempus/Views/Settings/SettingsView.swift` - App settings (sheet from the gear on the Workouts tab); rows use `SettingsLabel` (icon on a tinted rounded square)
 
 ### Widget Files
 - `TempusWidget/WorkoutStatsProvider.swift` - Shared data provider for all widgets

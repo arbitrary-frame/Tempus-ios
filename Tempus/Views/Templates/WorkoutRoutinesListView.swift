@@ -25,7 +25,8 @@ struct WorkoutRoutinesListView: View {
     private var archivedCount: Int { RoutineArchive.archived(allRoutines, raw: archivedRoutinesRaw).count }
 
     var body: some View {
-        NavigationStack {
+        // Shown inside LibraryView's NavigationStack
+        Group {
             Group {
                 if routines.isEmpty && archivedCount == 0 {
                     VStack(spacing: 0) {
@@ -146,7 +147,6 @@ struct WorkoutRoutinesListView: View {
                     .listStyle(.insetGrouped)
                 }
             }
-            .navigationTitle("Routines")
             .saveErrorAlert(message: $saveErrorMessage)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
