@@ -2,8 +2,8 @@
 //  LoggingBottomBar.swift
 //  Tempus
 //
-//  Floating glass bar at the bottom of the logger: elapsed time, set progress and
-//  Add Exercise (Finish is top right). Plus the summary shown after finishing.
+//  Floating glass bar at the bottom of the logger: elapsed time, set progress, Add Exercise
+//  and Finish. Plus the summary shown after finishing.
 //
 
 import SwiftUI
@@ -16,9 +16,11 @@ struct LoggingBottomBar: View {
     /// Sets with a weight or reps entered
     let loggedSets: Int
     let exerciseCount: Int
-    /// While typing only Add Exercise stays, floating above the keyboard
+    /// While typing the progress folds away; Add Exercise and Finish float above the keyboard
     var isCompact: Bool = false
+    let canFinish: Bool
     let onAddExercise: () -> Void
+    let onFinish: () -> Void
 
     @Namespace private var glass
 
@@ -33,7 +35,7 @@ struct LoggingBottomBar: View {
                         .glassEffectID("progress", in: glass)
                 }
 
-                // The same glass shape in both states, so it morphs into place
+                // The same glass shapes in both states, so they morph into place
                 Button(action: onAddExercise) {
                     Image(systemName: "plus")
                         .font(.title3.weight(.semibold))
@@ -45,9 +47,28 @@ struct LoggingBottomBar: View {
                 .glassEffect(.regular.interactive(), in: .circle)
                 .glassEffectID("add", in: glass)
                 .accessibilityLabel("Add exercise")
+
+                Button(action: onFinish) {
+                    Text("Finish")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, Spacing.lg)
+                        .frame(height: 50)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                // Tinted glass doesn't dim when disabled, so grey it out explicitly
+                .glassEffect(
+                    .regular.tint(canFinish ? Color.accentColor : Color(uiColor: .systemGray3)).interactive(canFinish),
+                    in: .capsule
+                )
+                .glassEffectID("finish", in: glass)
+                .disabled(!canFinish)
             }
         }
         .padding(.horizontal, Spacing.md)
+        // Keeps the row being typed in (and its ✓) clear of Finish
+        .padding(.top, isCompact ? Spacing.xl : 0)
         .padding(.bottom, Spacing.xs)
     }
 

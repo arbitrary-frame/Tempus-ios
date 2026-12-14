@@ -126,13 +126,22 @@ struct WorkoutLoggingView: View {
                     )
                 }
 
-                // Add Exercise Button
+                // Add Exercise, then Finish at the end of the list
                 Section {
                     Button {
                         showingExercisePicker = true
                     } label: {
                         Label("Add Exercise", systemImage: "plus.circle.fill")
                             .symbolRenderingMode(.hierarchical)
+                    }
+
+                    if !workoutExercises.isEmpty {
+                        Button(action: requestSave) {
+                            Label("Finish Workout", systemImage: "checkmark.circle.fill")
+                                .symbolRenderingMode(.hierarchical)
+                                .fontWeight(.semibold)
+                        }
+                        .disabled(!canSave)
                     }
                 }
 
@@ -174,50 +183,26 @@ struct WorkoutLoggingView: View {
                     }
                     .disabled(workoutExercises.count < 2)
 
-                    // Rare actions: routines and discarding
-                    Menu {
-                        Button {
-                            showingSaveAsRoutine = true
-                        } label: {
-                            Label("Save as Routine…", systemImage: "plus.square.on.square")
-                        }
-                        .disabled(workoutExercises.isEmpty)
-
-                        if let routine = sourceRoutine, differsFromRoutine {
-                            Button {
-                                updateSourceRoutine()
-                            } label: {
-                                Label("Update \(routine.name)", systemImage: "arrow.triangle.2.circlepath")
-                            }
-                        }
-
-                        Divider()
-
-                        Button(role: .destructive) {
-                            if hasUnsavedChanges {
-                                showingDiscardConfirmation = true
-                            } else {
-                                discardAndDismiss()
-                            }
-                        } label: {
-                            Label("Discard Workout", systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .accessibilityLabel("More")
-                    }
+                    saveAsRoutineButton
                 }
 
+                // Kept apart from the others so it isn't hit by mistake
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
 
-                // Finish stays reachable while the keyboard hides the bottom bar
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Finish", action: requestSave)
-                        .fontWeight(.semibold)
-                        .buttonStyle(.glassProminent)
-                        // Prominent glass doesn't dim when disabled, so grey it out explicitly
-                        .tint(canSave ? Color.accentColor : Color(uiColor: .systemGray3))
-                        .disabled(!canSave)
+                    Button(action: requestDiscard) {
+                        Image(systemName: "trash")
+                            .accessibilityLabel("Discard workout")
+                    }
+                    .tint(.red)
+                    .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
+                        Button("Discard Workout", role: .destructive) {
+                            discardAndDismiss()
+                        }
+                        Button("Keep Logging", role: .cancel) {}
+                    } message: {
+                        Text("The exercises and sets you've entered will be lost.")
+                    }
                 }
             }
             .safeAreaBar(edge: .bottom) {
@@ -226,18 +211,12 @@ struct WorkoutLoggingView: View {
                     loggedSets: loggedSetCount,
                     exerciseCount: workoutExercises.count,
                     isCompact: focusedField,
-                    onAddExercise: { showingExercisePicker = true }
+                    canFinish: canSave,
+                    onAddExercise: { showingExercisePicker = true },
+                    onFinish: requestSave
                 )
             }
             .animation(.snappy, value: focusedField)
-            .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
-                Button("Discard Workout", role: .destructive) {
-                    discardAndDismiss()
-                }
-                Button("Keep Logging", role: .cancel) {}
-            } message: {
-                Text("The sets you've entered will be lost.")
-            }
             .sheet(isPresented: $showingSaveAsRoutine) {
                 SaveWorkoutAsTemplateView(workoutExercises: workoutExercises, defaultName: workoutName)
             }
@@ -366,6 +345,46 @@ struct WorkoutLoggingView: View {
         withAnimation(.spring(response: 0.3)) {
             skippedSuggestions.removeAll { $0.exerciseID == suggestion.exerciseID }
             workoutExercises.removeAll { $0.exerciseID == suggestion.exerciseID && !$0.hasLoggedData }
+        }
+    }
+
+    /// Saves the workout as a new routine. Only when it has drifted from the routine it
+    /// was started from is there a choice to make, so only then is it a menu.
+    @ViewBuilder
+    private var saveAsRoutineButton: some View {
+        if let routine = sourceRoutine, differsFromRoutine, !workoutExercises.isEmpty {
+            Menu {
+                Button(action: updateSourceRoutine) {
+                    Label("Update \(routine.name)", systemImage: "arrow.triangle.2.circlepath")
+                }
+                Button {
+                    showingSaveAsRoutine = true
+                } label: {
+                    Label("Save as New Routine…", systemImage: "plus.square.on.square")
+                }
+            } label: {
+                Image(systemName: "plus.square.on.square")
+                    .accessibilityLabel("Save to routine")
+            }
+        } else {
+            Button {
+                showingSaveAsRoutine = true
+            } label: {
+                Image(systemName: "plus.square.on.square")
+                    .accessibilityLabel("Save as routine")
+            }
+            .disabled(workoutExercises.isEmpty)
+        }
+    }
+
+    /// Discard is one tap away in the toolbar, so confirm if anything would be lost:
+    /// logged sets, notes, or exercises picked by hand
+    private func requestDiscard() {
+        let pickedExercises = sourceRoutine == nil ? !workoutExercises.isEmpty : differsFromRoutine
+        if hasUnsavedChanges || pickedExercises {
+            showingDiscardConfirmation = true
+        } else {
+            discardAndDismiss()
         }
     }
 

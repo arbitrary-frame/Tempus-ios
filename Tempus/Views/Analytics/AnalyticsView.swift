@@ -170,11 +170,6 @@ struct StreakBadge: View {
                     Label("This week's goal is met", systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.positive)
-                } else {
-                    Text("The flame lights up when you meet this week's goal.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding()

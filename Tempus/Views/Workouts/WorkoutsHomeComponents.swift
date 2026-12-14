@@ -503,14 +503,9 @@ struct WeekStartCard: View {
                         }
                     }
 
-                    Button(action: onStartWorkout) {
-                        Label("Empty Workout", systemImage: "plus")
-                            .labelStyle(.titleAndIcon)
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, Spacing.xs)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
+                    splitStart
+                } else if !menuRoutines.isEmpty {
+                    splitStart
                 } else {
                     Button(action: onStartWorkout) {
                         Label("Start Workout", systemImage: "plus")
@@ -527,6 +522,36 @@ struct WeekStartCard: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, showsRows ? Spacing.md : Spacing.lg)
         .tempusCard()
+    }
+
+    /// Start from empty, or pick any routine, side by side
+    private var splitStart: some View {
+        HStack(spacing: Spacing.xs) {
+            Button(action: onStartWorkout) {
+                splitLabel("Empty", systemImage: "plus")
+            }
+            .accessibilityLabel("Start an empty workout")
+
+            Menu {
+                ForEach(menuRoutines) { routine in
+                    Button(routine.name) { onStartRoutine(routine) }
+                }
+            } label: {
+                splitLabel("Routine", systemImage: "list.bullet")
+            }
+            .menuStyle(.button)
+            .accessibilityLabel("Start from a routine")
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+    }
+
+    private func splitLabel(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .labelStyle(.titleAndIcon)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 32)
     }
 
     @ViewBuilder
