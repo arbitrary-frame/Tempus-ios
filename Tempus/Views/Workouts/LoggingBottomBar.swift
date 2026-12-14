@@ -203,10 +203,8 @@ struct WorkoutSummaryView: View {
         HStack(spacing: Spacing.sm) {
             Image(systemName: "flame.fill")
                 .font(.largeTitle)
-                .symbolRenderingMode(.multicolor)
                 .foregroundStyle(.orange)
                 .symbolEffect(.bounce, value: appeared)
-                .symbolEffect(.breathe, options: .repeat(.continuous))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {

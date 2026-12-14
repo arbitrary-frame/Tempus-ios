@@ -271,7 +271,7 @@ The Routines and Exercises tabs are rarely opened: routines are started from the
 - [ ] (Deferred) Routine symbols instead of emoji: needs a SwiftData migration plan.
 
 ### Phase 7: Motion & delight (`feature/motion-pass`)
-- [x] Goal reached: the ring pops and glows green once (`keyframeAnimator`) and the ✓ bounces; the streak flame bounces when it changes. Replaces the particle burst and its `Task.sleep`.
+- [x] Goal reached: the ring pops and glows green once (`keyframeAnimator`) and the ✓ bounces; the streak flame bounces when it changes, and is grey until this week's goal is met, then orange. The summary shows a Weekly Goal Met card. Replaces the particle burst and its `Task.sleep`.
 - [x] Sets and drop sets animate in and out as list rows; set numbers count when renumbered; goal card and Progress tiles count to new values.
 - [x] Logger bottom bar is one `GlassEffectContainer`: while typing the progress capsule folds away and + morphs into its floating spot (`glassEffectID`).
 - [x] Reduce Motion: weeks cross-fade instead of sliding, no ring pop (haptic only), no number-count animations; SF Symbol effects adapt on their own.
