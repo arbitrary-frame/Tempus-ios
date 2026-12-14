@@ -86,9 +86,10 @@ extension View {
 
 extension Font {
     /// Rounded, fixed-width numerals for stats so values don't shift as they change.
-    /// Scales with Dynamic Type.
+    /// Scales with Dynamic Type. The weight is applied with `.weight()` because widgets
+    /// ignore the `weight:` argument of `.system(_:design:weight:)`.
     static func metric(_ style: Font.TextStyle = .title2, weight: Font.Weight = .bold) -> Font {
-        .system(style, design: .rounded, weight: weight).monospacedDigit()
+        .system(style, design: .rounded).weight(weight).monospacedDigit()
     }
 }
 

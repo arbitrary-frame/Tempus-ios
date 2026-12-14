@@ -14,9 +14,7 @@ struct ExercisesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: WorkoutStatsProvider()) { entry in
             ExercisesWidgetView(entry: entry)
-                .containerBackground(for: .widget) {
-                    Color.clear
-                }
+                .containerBackground(Color.cardBackground, for: .widget)
         }
         .configurationDisplayName("Exercises This Week")
         .description("Number of exercises completed this week")
@@ -26,39 +24,14 @@ struct ExercisesWidget: Widget {
 
 struct ExercisesWidgetView: View {
     let entry: WorkoutStatsEntry
-    @Environment(\.widgetRenderingMode) var renderingMode
 
     var body: some View {
-        VStack(spacing: 6) {
-            Text("This Week")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            // Icon
-            Image(systemName: "list.bullet.clipboard")
-                .font(.largeTitle)
-                .foregroundStyle(Color.widgetAccent)
-                .symbolRenderingMode(.hierarchical)
-                .frame(height: 50)
-
-            // Value
-            Text("\(entry.exercisesThisWeek)")
-                .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-
-            // Label
-            Text("Exercises")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Spacer()
-        }
-        .padding()
+        WidgetSingleStat(
+            icon: "list.bullet.clipboard.fill",
+            value: "\(entry.exercisesThisWeek)",
+            label: entry.exercisesThisWeek == 1 ? "Exercise" : "Exercises"
+        )
         .widgetURL(URL(string: "tempus://workouts"))
-        .widgetAccentable()
     }
 }
 
@@ -70,6 +43,7 @@ struct ExercisesWidgetView: View {
         workoutsCompleted: 2,
         weeklyGoal: 3,
         exercisesThisWeek: 8,
+        setsThisWeek: 24,
         totalWeightThisWeek: 1250.0,
         totalWeightLastWeek: nil
     )
@@ -78,6 +52,7 @@ struct ExercisesWidgetView: View {
         workoutsCompleted: 3,
         weeklyGoal: 3,
         exercisesThisWeek: 15,
+        setsThisWeek: 45,
         totalWeightThisWeek: 1850.0,
         totalWeightLastWeek: nil
     )

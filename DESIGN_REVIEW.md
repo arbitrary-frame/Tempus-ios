@@ -278,8 +278,8 @@ The Routines and Exercises tabs are rarely opened: routines are started from the
 
 ### Phase 8: Icon & widgets (`feature/icon-and-widgets`)
 - [x] Lock Screen goal ring (`accessoryCircular` on the Workout Goal widget): a ring towards the weekly goal with "2/3", or a ✓ when the goal is met. Tap to open Tempus. Shipped early, separately from this phase.
-- [ ] Layered Icon Composer icon: orange background plus white "T" vector layer, with default, dark, clear and tinted variants (artwork exported as SVG).
-- [ ] Widgets on the new tokens and type scale. Check clear and tinted home-screen modes.
+- [x] Layered Icon Composer icon (`Tempus/AppIcon.icon`): orange gradient plus vector crossbar, wave and stem layers, with a dark variant; clear and tinted are derived by the system. `AppIcon-Dev.icon` is the same mark in teal. The empty icon sets are gone.
+- [x] Widgets on the new tokens and type scale (`DesignSystem.swift` is compiled into the widget target). Weekly Stats mirrors the goal card. Checked in default, dark, clear and tinted.
 
 ### Verification for every phase
 - Build `Tempus Dev` for the iPhone 17 simulator.

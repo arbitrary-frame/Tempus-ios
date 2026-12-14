@@ -4,6 +4,22 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 8: App Icon & Widgets] - 2026-12-14
+
+**Added:**
+- **Layered app icon:** the "T" redrawn as vector layers, with a dark version and support for clear and tinted Home Screens
+- **Dev app icon:** the same icon in teal, replacing the blank placeholder
+
+**Changed:**
+- **Weekly Stats widget** matches the goal card: weekly goal ring beside volume (with the change from last week), sets and exercises
+- **Workout Goal widget** has a larger ring, with a ✓ when the goal is met
+- **Exercises and Volume widgets** share a new layout; "Weight This Week" is now "Volume This Week"
+- Widgets stay readable in dark, clear and tinted Home Screens
+
+**Fixed:**
+- Widget exercise counts include only exercises with logged sets, matching the app
+- Widget numbers now show in bold
+
 ### [Redesign Phase 7: Motion Pass] - 2026-12-14
 
 **Added:**

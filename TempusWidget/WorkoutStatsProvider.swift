@@ -25,6 +25,7 @@ struct WorkoutStatsProvider: TimelineProvider {
             workoutsCompleted: 2,
             weeklyGoal: 3,
             exercisesThisWeek: 8,
+            setsThisWeek: 24,
             totalWeightThisWeek: 1250.0,
             totalWeightLastWeek: 1000.0
         )
@@ -81,11 +82,15 @@ struct WorkoutStatsProvider: TimelineProvider {
             let workouts = try context.fetch(thisWeekDescriptor)
             let lastWeekWorkouts = try context.fetch(lastWeekDescriptor)
 
+            let logged = workouts.flatMap(\.exercisesData).map { $0.sets.filter(\.hasData) }
+
             return WorkoutStatsEntry(
                 date: Date(),
                 workoutsCompleted: workouts.count,
                 weeklyGoal: weeklyGoal,
-                exercisesThisWeek: workouts.reduce(0) { $0 + $1.exercisesData.count },
+                // Only exercises with logged sets count, as in the app
+                exercisesThisWeek: logged.filter { !$0.isEmpty }.count,
+                setsThisWeek: logged.reduce(0) { $0 + $1.count },
                 totalWeightThisWeek: workouts.reduce(0) { $0 + $1.totalVolume },
                 totalWeightLastWeek: lastWeekWorkouts.isEmpty ? nil : lastWeekWorkouts.reduce(0) { $0 + $1.totalVolume }
             )
