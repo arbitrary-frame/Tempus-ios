@@ -12,6 +12,7 @@ struct WorkoutStatsEntry: TimelineEntry {
     let workoutsCompleted: Int
     let weeklyGoal: Int
     let exercisesThisWeek: Int
+    var setsThisWeek: Int = 0
     let totalWeightThisWeek: Double
     let totalWeightLastWeek: Double?
 
@@ -20,36 +21,12 @@ struct WorkoutStatsEntry: TimelineEntry {
         return min(Double(workoutsCompleted) / Double(weeklyGoal), 1.0)
     }
 
-    var formattedWeight: String {
-        let kg = Int(totalWeightThisWeek)
-        if kg >= 1000 {
-            return String(format: "%.1fk", Double(kg) / 1000.0)
-        }
-        return "\(kg)"
-    }
+    var goalMet: Bool { workoutsCompleted >= weeklyGoal }
 
-    /// Week-on-week weight change in kg (nil if no previous week data)
-    var weekOnWeekWeightChange: Double? {
-        guard let lastWeek = totalWeightLastWeek, lastWeek > 0 else { return nil }
-        return totalWeightThisWeek - lastWeek
-    }
-
-    /// Formatted week-on-week change (e.g., "+250", "-12.7k", "—")
-    var weekOnWeekChangeFormatted: String {
-        guard let change = weekOnWeekWeightChange else { return "—" }
-        let kg = Int(change)
-
-        if kg == 0 {
-            return "—"
-        }
-
-        let absKg = abs(kg)
-        let prefix = kg > 0 ? "+" : "-"
-
-        if absKg >= 1000 {
-            return String(format: "%@%.1fk", prefix, Double(absKg) / 1000.0)
-        }
-
-        return "\(prefix)\(absKg)"
+    /// Volume change from last week in kg. Nil with no workouts yet this week, nothing to compare, or no change.
+    var volumeChange: Double? {
+        guard workoutsCompleted > 0, let lastWeek = totalWeightLastWeek, lastWeek > 0 else { return nil }
+        let change = totalWeightThisWeek - lastWeek
+        return change.rounded() == 0 ? nil : change
     }
 }

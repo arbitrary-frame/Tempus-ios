@@ -20,12 +20,12 @@ struct WorkoutLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     Image(systemName: "figure.strengthtraining.traditional")
                         .font(.title2)
-                        .foregroundStyle(Color.tempusAccent)
+                        .foregroundStyle(Color.widgetAccent)
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     ElapsedTimer(startedAt: context.attributes.startedAt)
-                        .font(.system(.title3, design: .rounded, weight: .semibold).monospacedDigit())
+                        .font(.metric(.title3, weight: .semibold))
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
@@ -40,24 +40,19 @@ struct WorkoutLiveActivity: Widget {
                 }
             } compactLeading: {
                 Image(systemName: "figure.strengthtraining.traditional")
-                    .foregroundStyle(Color.tempusAccent)
+                    .foregroundStyle(Color.widgetAccent)
             } compactTrailing: {
                 ElapsedTimer(startedAt: context.attributes.startedAt)
                     .font(.caption.monospacedDigit())
                     .frame(maxWidth: 52)
             } minimal: {
                 Image(systemName: "figure.strengthtraining.traditional")
-                    .foregroundStyle(Color.tempusAccent)
+                    .foregroundStyle(Color.widgetAccent)
             }
             .widgetURL(WorkoutActivityLink.url)
-            .keylineTint(Color.tempusAccent)
+            .keylineTint(Color.widgetAccent)
         }
     }
-}
-
-private extension Color {
-    /// Live Activities don't pick up the app's global accent, so read the asset directly
-    static let tempusAccent = Color("AccentColor")
 }
 
 /// Counts up from the start of the workout, updated by the system
@@ -78,9 +73,9 @@ private struct LockScreenView: View {
         HStack(spacing: 14) {
             Image(systemName: "figure.strengthtraining.traditional")
                 .font(.title)
-                .foregroundStyle(Color.tempusAccent)
+                .foregroundStyle(Color.widgetAccent)
                 .frame(width: 48, height: 48)
-                .background(Color.tempusAccent.opacity(0.15), in: Circle())
+                .background(Color.widgetAccent.opacity(0.15), in: Circle())
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.workoutName)
@@ -94,10 +89,10 @@ private struct LockScreenView: View {
             Spacer(minLength: 8)
 
             ElapsedTimer(startedAt: startedAt)
-                .font(.system(.title2, design: .rounded, weight: .semibold).monospacedDigit())
+                .font(.metric(.title2, weight: .semibold))
                 .frame(maxWidth: 110, alignment: .trailing)
         }
-        .padding(16)
+        .padding(Spacing.md)
         .accessibilityElement(children: .combine)
     }
 }

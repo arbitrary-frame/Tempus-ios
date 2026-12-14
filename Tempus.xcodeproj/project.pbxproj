@@ -120,6 +120,7 @@
 				Models/WorkoutEntry.swift,
 				Models/WorkoutRoutine.swift,
 				Utilities/AppGroupUserDefaults.swift,
+				Utilities/DesignSystem.swift,
 				Utilities/WorkoutActivityAttributes.swift,
 			);
 			target = E14D7CF12E8D3815009BC1C4 /* TempusWidgetExtension */;

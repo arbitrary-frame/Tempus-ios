@@ -93,8 +93,9 @@ gh pr create --title "Title" --body "Description"
 
 ### Widget Files
 - `TempusWidget/WorkoutStatsProvider.swift` - Shared data provider for all widgets
+- `TempusWidget/WidgetComponents.swift` - Goal ring, single stat and volume change shared by the Home Screen widgets. Only rings and icons are `widgetAccentable()`, so numbers stay readable in clear/tinted Home Screens
 - `TempusWidget/GoalProgressWidget.swift` - Circular progress ring widget (home screen small + Lock Screen `accessoryCircular`)
-- `TempusWidget/CombinedStatsWidget.swift` - Medium widget with all stats
+- `TempusWidget/CombinedStatsWidget.swift` - Medium widget mirroring the goal card (ring, volume, sets, exercises)
 - `TempusWidget/WorkoutLiveActivity.swift` - Lock Screen / Dynamic Island Live Activity for the workout in progress (attributes in `Tempus/Utilities/WorkoutActivityAttributes.swift`, shared; driven by `WorkoutActivityController` in `ActiveWorkout.swift`)
 
 ---
@@ -233,7 +234,7 @@ git checkout -b feature/descriptive-name
 - **App Groups:** `group.tempus.dev` (Tempus Dev scheme) and `group.tempus.prod` (Tempus scheme) - use `AppGroup.identifier`, never hard-code
 - **SwiftData:** Shared store in the App Group container (`AppGroup.databaseURL`) for app + widgets
 - **UserDefaults:** `UserDefaults.shared` / `@AppStorage(SharedDefaultsKey.weeklyWorkoutGoal, store: .shared)` for widget-accessible settings
-- **Files compiled into the widget target:** `Exercise.swift`, `WorkoutEntry.swift`, `WorkoutRoutine.swift`, `WorkoutExerciseData.swift`, `AppGroupUserDefaults.swift` - shared logic (e.g. volume) belongs in these
+- **Files compiled into the widget target:** `Exercise.swift`, `WorkoutEntry.swift`, `WorkoutRoutine.swift`, `WorkoutExerciseData.swift`, `AppGroupUserDefaults.swift`, `DesignSystem.swift`, `WorkoutActivityAttributes.swift` - shared logic (e.g. volume) belongs in these
 - **Privacy manifests:** `Tempus/PrivacyInfo.xcprivacy` and `TempusWidget/PrivacyInfo.xcprivacy` - update if adding required-reason APIs
 
 ### Unilateral Exercise Logic (IMPORTANT)
@@ -335,6 +336,10 @@ UserDefaults.shared.weeklyWorkoutGoal
 6. **Unilateral weight doubling** - Apply 2x multiplier for volume calculations
 7. **UK date format** - Always use `Locale(identifier: "en_GB")` for dates
 8. **Don't change SwiftData models casually** - There is no `VersionedSchema`/migration plan, and the widget extension opens the same store. Adding a property let the widget migrate the store with its own model hashes and the app then couldn't open it ("Unable to Open Your Data"). Store extra per-workout data in UserDefaults keyed by ID (see `DeloadService`, `WorkoutDurationStore`) unless a proper migration plan is added first
+
+9. **Widget font weights** - Widgets ignore the `weight:` argument of `.system(_:design:weight:)`; use `Font.metric()` or `.weight()`
+10. **Stale widget in the app** - An incremental build can leave an old `TempusWidgetExtension.appex` inside the app. If widget changes don't show up, do a clean build
+11. **App icons** - `Tempus/AppIcon.icon` (orange) and `AppIcon-Dev.icon` (teal) are Icon Composer documents with SVG layers; change both together
 
 ---
 
