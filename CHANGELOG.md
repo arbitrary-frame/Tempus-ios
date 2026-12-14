@@ -4,6 +4,22 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Week Swipe, Start Buttons & Logger Controls] - 2026-12-14
+
+**Added:**
+- **Swipe between weeks** anywhere on the Workouts tab: right for the week before, left for the week after. Swiping left on a workout card still shows Delete
+- **Finish Workout** under Add Exercise at the end of the workout
+
+**Changed:**
+- **Empty week:** Empty Workout is now two buttons side by side under your recent routines: Empty, and Routine (a menu of all your routines)
+- **Logger:** Finish is back in the bottom bar beside +; both float above the keyboard while typing
+- **Logger toolbar:** Save as Routine and Discard are buttons beside Reorder instead of being in a ⋯ menu
+  - Save as Routine offers Update "Routine" or Save as New Routine… when the exercises differ from the routine
+  - Discard also asks first if you'd lose exercises you picked yourself
+
+**Removed:**
+- The hint in the streak popover about when the flame lights up
+
 ### [Redesign Phase 8: App Icon & Widgets] - 2026-12-14
 
 **Added:**
