@@ -373,20 +373,16 @@ struct WorkoutsListContent: View {
         }.map(\.id))
     }
 
-    /// Horizontal swipe on the header or hero card changes week
-    private var weekSwipe: some Gesture {
-        DragGesture(minimumDistance: 24)
-            .onEnded { value in
-                guard abs(value.translation.width) > abs(value.translation.height) * 1.5,
-                      abs(value.translation.width) > 60 else { return }
-                HapticManager.shared.trigger(.light)
-                onWeekOffsetChange(value.translation.width > 0 ? weekOffset - 1 : weekOffset + 1)
-            }
+    private func swipeWeek(_ direction: WeekSwipeGesture.Direction) {
+        let newOffset = direction == .previous ? weekOffset - 1 : weekOffset + 1
+        guard newOffset <= 0 else { return }
+        HapticManager.shared.trigger(.light)
+        onWeekOffsetChange(newOffset)
     }
 
     var body: some View {
         List {
-            // Week header and goal hero (swipe either to change week)
+            // Week header and goal hero
             Section {
                 VStack(spacing: Spacing.sm) {
                     WeekHeader(weekStart: currentWeekStart, weekOffset: weekOffset, onChange: onWeekOffsetChange)
@@ -400,8 +396,6 @@ struct WorkoutsListContent: View {
                         exerciseCount: exerciseCount
                     )
                 }
-                .contentShape(Rectangle())
-                .simultaneousGesture(weekSwipe)
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
@@ -450,6 +444,7 @@ struct WorkoutsListContent: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Color.appBackground)
+        .gesture(WeekSwipeGesture(onSwipe: swipeWeek))
     }
 }
 
