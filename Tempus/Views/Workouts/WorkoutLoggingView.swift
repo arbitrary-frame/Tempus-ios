@@ -32,6 +32,8 @@ struct WorkoutLoggingView: View {
     @State private var showingRoutineSuggestions = true
     /// Set when saving a routine workout that differs from its routine
     @State private var showingSaveAsRoutine = false
+    /// The saved workout completed this week's goal
+    @State private var justMetGoal = false
     @FocusState private var focusedField: Bool
     /// When logging began, for the elapsed time (kept across drafts)
     @State private var startedAt: Date
@@ -219,31 +221,13 @@ struct WorkoutLoggingView: View {
                 }
             }
             .safeAreaBar(edge: .bottom) {
-                if focusedField {
-                    // While typing, only Add Exercise stays, floating above the keyboard
-                    HStack {
-                        Spacer()
-                        Button { showingExercisePicker = true } label: {
-                            Image(systemName: "plus")
-                                .font(.title3.weight(.semibold))
-                                .frame(width: 50, height: 50)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .accessibilityLabel("Add exercise")
-                    }
-                    .padding(.horizontal, Spacing.md)
-                    .padding(.bottom, Spacing.xs)
-                    .transition(.opacity)
-                } else {
-                    LoggingBottomBar(
-                        startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
-                        loggedSets: loggedSetCount,
-                        exerciseCount: workoutExercises.count,
-                        onAddExercise: { showingExercisePicker = true }
-                    )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                LoggingBottomBar(
+                    startedAt: Calendar.current.isDateInToday(workoutDate) ? startedAt : nil,
+                    loggedSets: loggedSetCount,
+                    exerciseCount: workoutExercises.count,
+                    isCompact: focusedField,
+                    onAddExercise: { showingExercisePicker = true }
+                )
             }
             .animation(.snappy, value: focusedField)
             .confirmationDialog("Discard this workout?", isPresented: $showingDiscardConfirmation, titleVisibility: .visible) {
@@ -257,7 +241,11 @@ struct WorkoutLoggingView: View {
             .sheet(isPresented: $showingSaveAsRoutine) {
                 SaveWorkoutAsTemplateView(workoutExercises: workoutExercises, defaultName: workoutName)
             }
-            .fullScreenCover(item: $summary, onDismiss: { dismiss() }) { summary in
+            .fullScreenCover(item: $summary, onDismiss: {
+                // Let the home screen's ring celebrate once it's visible again
+                if justMetGoal { ActiveWorkoutStore.shared.celebrateGoalOnReturn = true }
+                dismiss()
+            }) { summary in
                 WorkoutSummaryView(summary: summary)
             }
             .sheet(isPresented: $showingExercisePicker) {
@@ -505,6 +493,14 @@ struct WorkoutLoggingView: View {
         // Only meaningful when logged live, today
         let duration = Calendar.current.isDateInToday(workoutDate) ? Date().timeIntervalSince(startedAt) : nil
 
+        // Did this workout complete this week's goal? Celebrated on the summary, then on the ring
+        let calendar = Calendar.current
+        let thisWeek = calendar.startOfWeek(for: Date())
+        let goal = UserDefaults.shared.weeklyWorkoutGoal
+        let weekCountBefore = previousWorkouts.filter { calendar.startOfWeek(for: $0.workoutDate) == thisWeek }.count
+        let completesGoal = calendar.startOfWeek(for: workoutDate) == thisWeek
+            && goal > 0 && weekCountBefore < goal && weekCountBefore + 1 >= goal
+
         modelContext.insert(workout)
 
         // Save immediately so widgets can read the data. On failure keep the
@@ -525,13 +521,19 @@ struct WorkoutLoggingView: View {
         WidgetRefresher.reloadAll()
 
         // Show the summary; dismissing it closes the logger
+        justMetGoal = completesGoal
         summary = WorkoutSummary(
             name: workoutName,
             duration: duration,
             volume: workout.totalVolume,
             setCount: exercisesData.reduce(0) { $0 + $1.sets.filter(\.hasData).count },
-            exerciseCount: exercisesData.count,
-            personalRecords: newRecords
+            exerciseCount: exercisesData.filter { $0.sets.contains(where: \.hasData) }.count,
+            personalRecords: newRecords,
+            goalMet: completesGoal ? WorkoutSummary.GoalMet(
+                workouts: weekCountBefore + 1,
+                goal: goal,
+                streak: AnalyticsService.currentStreak(workouts: previousWorkouts + [workout], weeklyGoal: goal)
+            ) : nil
         )
     }
 }

@@ -4,6 +4,22 @@ All notable changes to Tempus iOS workout tracking app.
 
 ## [Unreleased]
 
+### [Redesign Phase 7: Motion Pass] - 2026-12-14
+
+**Added:**
+- **Weekly Goal Met** card on the workout summary when that workout reaches your weekly goal, with your streak
+- **Streak flame shows this week's status:** grey until the week's goal is met, then orange until the week ends; tap it for an explanation
+- Numbers count to their new values on the goal card and Progress tiles
+
+**Changed:**
+- **Goal celebration:** the ring pops and glows green after the workout summary closes, replacing the particle burst
+- **Logger bottom bar:** when the keyboard opens, the timer folds away and + glides into its floating spot
+- **Reduce Motion:** weeks cross-fade instead of sliding, with no ring pop or counting numbers
+
+**Fixed:**
+- Crash when deleting a workout from the Workouts list
+- Exercise counts on workout cards, the goal card and the workout summary include only exercises with logged sets
+
 ### [Redesign Phase 6: Library Tab & Save as Routine] - 2026-12-11
 
 **Added:**
